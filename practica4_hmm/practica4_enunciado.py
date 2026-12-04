@@ -12,7 +12,7 @@ tras cada lectura del sensor de contacto con paredes). El movimiento es
 DIRIGIDO (no un paseo aleatorio) y no hay balizas: toda la informacion
 espacial viene de las paredes de la casa generada.
 
-La ultima parte (Preguntas 7 y 8) anade la toma de decisiones del Tema 10:
+La ultima parte (Preguntas 6 y 7) anade la toma de decisiones del Tema 10:
 con el mismo modelo de transicion, el robot calcula mediante value
 iteration los valores Q(s,a) para llegar a una celda objetivo (goal), y
 navega hasta ella decidiendo sobre su CREENCIA (no conoce su posicion).
@@ -28,7 +28,7 @@ import argparse
 import random
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 from house_world import DIRECTIONS, HouseWorld, Robot  # noqa: E402
@@ -41,7 +41,7 @@ WallPattern = Dict[str, bool]
 SENSOR_MATCH_PROB = 0.7
 SENSOR_ONE_BIT_FLIP_PROB = 0.075
 
-# Problema de decision (Preguntas 7 y 8): MDP sobre las celdas libres, con
+# Problema de decision (Preguntas 6 y 7): MDP sobre las celdas libres, con
 # el mismo modelo de transicion que move(). Recompensa por transicion
 # R(s,a,s'): GOAL_REWARD al entrar en el goal, STEP_REWARD en cualquier
 # otro paso. El goal es terminal: V(goal) = 0 y no se actua desde el.
@@ -148,7 +148,7 @@ class LocalizingRobot:
     # ------------------------------------------------------------------
     # Dado: misma formula de transicion que la Pregunta 2, pero para una
     # unica pareja (origen, destino) en vez de para toda la creencia --
-    # la usa la Pregunta 6 (Viterbi), que necesita evaluarla celda a celda.
+    # la usa q_value (Pregunta 6), que necesita evaluarla celda a celda.
     # ------------------------------------------------------------------
 
     def transition_probability(self, x: int, y: int, x2: int, y2: int, action: str) -> float:
@@ -165,33 +165,7 @@ class LocalizingRobot:
         return 0.0
 
     # ------------------------------------------------------------------
-    # Pregunta 6 (opcional): explicacion mas probable (Viterbi)
-    # ------------------------------------------------------------------
-
-    def most_likely_trajectory(
-        self,
-        start_belief: Dict[Coord, float],
-        actions: List[str],
-        observations: List[WallPattern],
-    ) -> List[Coord]:
-        """
-        Pregunta 6 (opcional). Algoritmo de Viterbi: la secuencia de
-        posiciones x_0..x_T que MAXIMIZA P(x_0..x_T | z_0..z_T, a_0..a_{T-1}) --
-        no la que se obtendria encadenando el most_likely_pose() de cada
-        paso de filtrado por separado (eso no tiene por que ser una
-        trayectoria fisicamente valida). len(observations) debe ser
-        len(actions) + 1 (una observacion inicial mas una por cada accion).
-        """
-        raise NotImplementedError(
-            "TODO: programacion dinamica hacia adelante guardando, para cada instante t y cada "
-            "celda, la probabilidad de la MEJOR trayectoria que termina ahi (delta) y de que celda "
-            "viene (psi, para reconstruir el camino al final). Usa transition_probability (dado) y "
-            "sensor_likelihood/wall_pattern_at (Pregunta 3) en cada paso; al final, reconstruye el "
-            "camino desde argmax(delta en el ultimo instante) siguiendo psi hacia atras"
-        )
-
-    # ------------------------------------------------------------------
-    # Dado (Preguntas 7 y 8): sucesores posibles y funcion de recompensa
+    # Dado (Preguntas 6 y 7): sucesores posibles y funcion de recompensa
     # ------------------------------------------------------------------
 
     def successor_candidates(self, x: int, y: int, action: str) -> List[Coord]:
@@ -211,7 +185,7 @@ class LocalizingRobot:
         return GOAL_REWARD if (x2, y2) == goal else STEP_REWARD
 
     # ------------------------------------------------------------------
-    # Pregunta 7: decidir con value iteration
+    # Pregunta 6: decidir con value iteration
     # ------------------------------------------------------------------
 
     def q_value(
@@ -253,7 +227,7 @@ class LocalizingRobot:
         )
 
     # ------------------------------------------------------------------
-    # Pregunta 8: decidir sobre la creencia (QMDP)
+    # Pregunta 7: decidir sobre la creencia (QMDP)
     # ------------------------------------------------------------------
 
     def choose_action(self, values: Dict[Coord, float], goal: Coord, *, gamma: float = GAMMA) -> str:
@@ -339,9 +313,9 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--no-color", action="store_true")
     parser.add_argument("--goal", type=int, nargs=2, metavar=("X", "Y"), default=None,
-                        help="celda objetivo para las Preguntas 7-8 (por defecto, el centro de la habitación más lejana)")
+                        help="celda objetivo para las Preguntas 6-7 (por defecto, el centro de la habitación más lejana)")
     parser.add_argument("--nav-steps", type=int, default=80,
-                        help="máximo de pasos de navegación hacia el goal (Pregunta 8)")
+                        help="máximo de pasos de navegación hacia el goal (Pregunta 7)")
     parser.add_argument(
         "--unknown-start", action="store_true",
         help="empieza con creencia uniforme (posición realmente desconocida) en vez de con init_pose",
@@ -403,14 +377,7 @@ def main() -> None:
     # print(f"\nEstimación final: {guess} (confianza {confidence:.3f}) -- posición real: {true_robot.pos}")
 
     # ----------------------------------------------------------------
-    # Paso 6 (opcional): Q6 -- most_likely_trajectory
-    # ----------------------------------------------------------------
-    # (repite el bucle anterior guardando actions/observations en listas,
-    # y compara localizer.most_likely_trajectory(...) con las posiciones
-    # reales del robot en cada instante)
-
-    # ----------------------------------------------------------------
-    # Paso 8: Q7 -- value iteration y política hacia un goal
+    # Paso 7: Q6 -- value iteration y política hacia un goal
     # ----------------------------------------------------------------
     # goal = tuple(args.goal) if args.goal else default_goal(world, true_robot.pos)
     # values = localizer.value_iteration(goal)
@@ -421,7 +388,7 @@ def main() -> None:
     # print(policy_text(world, policy, goal))
 
     # ----------------------------------------------------------------
-    # Paso 9: Q8 -- llegar al goal decidiendo sobre la creencia
+    # Paso 8: Q7 -- llegar al goal decidiendo sobre la creencia
     # (el episodio termina cuando el robot REAL llega: lo detecta el
     # entorno, no el robot)
     # ----------------------------------------------------------------
