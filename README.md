@@ -23,7 +23,7 @@ razonamiento distinto:
 | [`practica1_busqueda/`](practica1_busqueda/) | Búsqueda (DFS/BFS/UCS/A\*) | Planifica rutas y rondas de inspección/catalogación |
 | [`practica2_logica/`](practica2_logica/) | Lógica proposicional y SAT | Planifica por inferencia lógica en vez de búsqueda, con un solver SAT (DPLL) propio |
 | [`practica3_bayes/`](practica3_bayes/) | Redes bayesianas | Infiere en qué tipo de habitación está a partir de un clasificador de objetos ruidoso |
-| [`practica4_hmm/`](practica4_hmm/) | Modelos ocultos de Markov | Se localiza dentro de la casa combinando movimiento incierto y un sensor de contacto con paredes ruidoso |
+| [`practica4_hmm/`](practica4_hmm/) | Modelos ocultos de Markov y decisión | Se localiza dentro de la casa combinando movimiento incierto y un sensor de contacto con paredes ruidoso, y decide cómo llegar a un objetivo con value iteration |
 
 Cada práctica trae su enunciado en PDF (`practicaN_*.pdf`) y el código
 de partida (`practicaN_enunciado.py`), con los métodos a implementar

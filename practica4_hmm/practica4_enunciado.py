@@ -12,6 +12,11 @@ tras cada lectura del sensor de contacto con paredes). El movimiento es
 DIRIGIDO (no un paseo aleatorio) y no hay balizas: toda la informacion
 espacial viene de las paredes de la casa generada.
 
+La ultima parte (Preguntas 7 y 8) anade la toma de decisiones del Tema 10:
+con el mismo modelo de transicion, el robot calcula mediante value
+iteration los valores Q(s,a) para llegar a una celda objetivo (goal), y
+navega hasta ella decidiendo sobre su CREENCIA (no conoce su posicion).
+
 Ejecuta el fichero tal cual para ver la casa generada (nada de lo que
 hay que implementar se llama todavia):
     python3 practica4_enunciado.py --seed 42
@@ -35,6 +40,15 @@ WallPattern = Dict[str, bool]
 # patrones que difieren en exactamente 1 bit, 0.075 (0.7 + 4*0.075 = 1.0).
 SENSOR_MATCH_PROB = 0.7
 SENSOR_ONE_BIT_FLIP_PROB = 0.075
+
+# Problema de decision (Preguntas 7 y 8): MDP sobre las celdas libres, con
+# el mismo modelo de transicion que move(). Recompensa por transicion
+# R(s,a,s'): GOAL_REWARD al entrar en el goal, STEP_REWARD en cualquier
+# otro paso. El goal es terminal: V(goal) = 0 y no se actua desde el.
+GAMMA = 0.9
+STEP_REWARD = -1.0
+GOAL_REWARD = 10.0
+MOVE_ACTIONS: Tuple[str, ...] = ("N", "S", "E", "W")
 
 
 class LocalizingRobot:
@@ -176,6 +190,84 @@ class LocalizingRobot:
             "camino desde argmax(delta en el ultimo instante) siguiendo psi hacia atras"
         )
 
+    # ------------------------------------------------------------------
+    # Dado (Preguntas 7 y 8): sucesores posibles y funcion de recompensa
+    # ------------------------------------------------------------------
+
+    def successor_candidates(self, x: int, y: int, action: str) -> List[Coord]:
+        """
+        Las celdas (x2,y2) con P((x2,y2) | (x,y), action) > 0: como mucho
+        la celda destino (si es libre) y la propia celda de origen. Evita
+        recorrer TODAS las celdas de la casa en la suma de q_value.
+        """
+        if action == "STAY":
+            return [(x, y)]
+        dx, dy = DIRECTIONS[action]
+        dest = (x + dx, y + dy)
+        return [dest, (x, y)] if self.world.is_free(*dest) else [(x, y)]
+
+    def reward(self, x: int, y: int, x2: int, y2: int, goal: Coord) -> float:
+        """R(s,a,s'): GOAL_REWARD si la transicion entra en el goal; STEP_REWARD si no."""
+        return GOAL_REWARD if (x2, y2) == goal else STEP_REWARD
+
+    # ------------------------------------------------------------------
+    # Pregunta 7: decidir con value iteration
+    # ------------------------------------------------------------------
+
+    def q_value(
+        self, x: int, y: int, action: str, values: Dict[Coord, float], goal: Coord, *, gamma: float = GAMMA
+    ) -> float:
+        """
+        Q(s,a) = sum_{s'} P(s' | s,a) * [R(s,a,s') + gamma * V(s')]
+        con s=(x,y), usando transition_probability, successor_candidates y
+        reward (dados).
+        """
+        raise NotImplementedError(
+            "TODO: suma, para cada (x2,y2) en successor_candidates(x,y,action), "
+            "transition_probability(x,y,x2,y2,action) * (reward(x,y,x2,y2,goal) + gamma*values[(x2,y2)])"
+        )
+
+    def value_iteration(
+        self, goal: Coord, *, gamma: float = GAMMA, tolerance: float = 1e-6, max_iterations: int = 10_000
+    ) -> Dict[Coord, float]:
+        """
+        Value iteration sobre las celdas libres (las claves de self.belief):
+            V_0(s) = 0;  V_{k+1}(s) = max_a Q_k(s,a)   (s != goal),  V(goal) = 0.
+        Actualizacion SINCRONA (V_{k+1} se calcula entero a partir de V_k).
+        Para cuando el mayor cambio |V_{k+1}(s) - V_k(s)| es menor que tolerance.
+        """
+        raise NotImplementedError(
+            "TODO: values = {celda: 0.0 para cada celda de self.belief}; repite: construye new_values "
+            "(0.0 en el goal; en el resto, el maximo de q_value(..., values, goal, gamma=gamma) sobre "
+            "MOVE_ACTIONS), calcula el mayor cambio respecto a values, haz values = new_values y para si "
+            "el cambio es menor que tolerance (o al llegar a max_iterations). Devuelve values"
+        )
+
+    def greedy_policy(
+        self, values: Dict[Coord, float], goal: Coord, *, gamma: float = GAMMA
+    ) -> Dict[Coord, str]:
+        """pi(s) = argmax_a Q(s,a) para cada celda libre distinta del goal."""
+        raise NotImplementedError(
+            "TODO: diccionario {celda: accion de MOVE_ACTIONS con mayor q_value(...)} "
+            "para cada celda de values salvo el goal"
+        )
+
+    # ------------------------------------------------------------------
+    # Pregunta 8: decidir sobre la creencia (QMDP)
+    # ------------------------------------------------------------------
+
+    def choose_action(self, values: Dict[Coord, float], goal: Coord, *, gamma: float = GAMMA) -> str:
+        """
+        El robot no conoce su celda: elige la accion que maximiza la Q
+        esperada bajo su creencia actual,
+            a* = argmax_a sum_s bel(s) * Q(s,a),
+        ignorando la masa que ya esta en el goal (estado terminal: Q = 0).
+        """
+        raise NotImplementedError(
+            "TODO: para cada accion de MOVE_ACTIONS, suma bel(s) * q_value(s, accion, values, goal, gamma=gamma) "
+            "sobre las celdas s con bel(s) > 0 y distintas del goal; devuelve la accion con mayor suma"
+        )
+
 
 # ------------------------------------------------------------------
 # Infraestructura de demo (dada: no es TODO)
@@ -210,6 +302,33 @@ def simulate_noisy_wall_observation(true_pattern: WallPattern, rng: random.Rando
     return noisy
 
 
+ARROWS = {"N": "^", "S": "v", "E": ">", "W": "<"}
+
+
+def policy_text(world: HouseWorld, policy: Dict[Coord, str], goal: Coord) -> str:
+    """Dado: dibuja la politica como una flecha por celda ('#' muro, 'G' goal)."""
+    rows = []
+    for y in range(1, world.height + 1):
+        row = []
+        for x in range(1, world.width + 1):
+            if (x, y) == goal:
+                row.append("G")
+            elif (x, y) in policy:
+                row.append(ARROWS[policy[(x, y)]])
+            else:
+                row.append("#")
+        rows.append(" ".join(row))
+    return "\n".join(rows)
+
+
+def default_goal(world: HouseWorld, start: Coord) -> Coord:
+    """Dado: el centro de la habitacion cuyo centro esta mas lejos (Manhattan) de start."""
+    return max(
+        (room.center() for room in world.rooms if world.is_free(*room.center())),
+        key=lambda c: abs(c[0] - start[0]) + abs(c[1] - start[1]),
+    )
+
+
 def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Práctica 4 (localización con HMM) sobre una CasaRobot.")
     parser.add_argument("--width", type=int, default=20)
@@ -219,6 +338,10 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--move-success-prob", type=float, default=0.8)
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--no-color", action="store_true")
+    parser.add_argument("--goal", type=int, nargs=2, metavar=("X", "Y"), default=None,
+                        help="celda objetivo para las Preguntas 7-8 (por defecto, el centro de la habitación más lejana)")
+    parser.add_argument("--nav-steps", type=int, default=80,
+                        help="máximo de pasos de navegación hacia el goal (Pregunta 8)")
     parser.add_argument(
         "--unknown-start", action="store_true",
         help="empieza con creencia uniforme (posición realmente desconocida) en vez de con init_pose",
@@ -285,6 +408,37 @@ def main() -> None:
     # (repite el bucle anterior guardando actions/observations en listas,
     # y compara localizer.most_likely_trajectory(...) con las posiciones
     # reales del robot en cada instante)
+
+    # ----------------------------------------------------------------
+    # Paso 8: Q7 -- value iteration y política hacia un goal
+    # ----------------------------------------------------------------
+    # goal = tuple(args.goal) if args.goal else default_goal(world, true_robot.pos)
+    # values = localizer.value_iteration(goal)
+    # policy = localizer.greedy_policy(values, goal)
+    # print(f"\nValores V*(s) hacia el goal {goal}:")
+    # world.print(heat=values, precision=1, cell_width=7, use_color=use_color)
+    # print("\nPolítica greedy (una acción por celda):")
+    # print(policy_text(world, policy, goal))
+
+    # ----------------------------------------------------------------
+    # Paso 9: Q8 -- llegar al goal decidiendo sobre la creencia
+    # (el episodio termina cuando el robot REAL llega: lo detecta el
+    # entorno, no el robot)
+    # ----------------------------------------------------------------
+    # steps_used = 0
+    # for step in range(1, args.nav_steps + 1):
+    #     if true_robot.pos == goal:
+    #         break
+    #     guess, confidence = localizer.most_likely_pose()
+    #     action = localizer.choose_action(values, goal)
+    #     simulate_directed_move(true_robot, action, rng, move_success_prob=args.move_success_prob)
+    #     localizer.move(action)
+    #     localizer.observation(simulate_noisy_wall_observation(true_robot.wall_contact(), rng))
+    #     steps_used = step
+    #     print(f"Navegación {step}: creía estar en {guess} ({confidence:.2f}) -> {action}; posición real {true_robot.pos}")
+    #
+    # status = f"LLEGÓ en {steps_used} pasos" if true_robot.pos == goal else "no llegó"
+    # print(f"\nGoal {goal}: posición real {true_robot.pos} -> {status}")
 
 
 if __name__ == "__main__":  # pragma: no cover
