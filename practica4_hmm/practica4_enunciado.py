@@ -12,13 +12,17 @@ tras cada lectura del sensor de contacto con paredes). El movimiento es
 DIRIGIDO (no un paseo aleatorio) y no hay balizas: toda la informacion
 espacial viene de las paredes de la casa generada.
 
-La ultima parte (Preguntas 6 y 7) anade la toma de decisiones del Tema 10:
-con el mismo modelo de transicion, el robot calcula mediante value
-iteration los valores Q(s,a) para llegar a una celda objetivo (goal), y
-navega hasta ella decidiendo sobre su CREENCIA (no conoce su posicion).
+IMPORTANTE: las Preguntas 1 a 5 (Pasos 1-6 del enunciado: init_pose,
+move, wall_pattern_at, sensor_likelihood, observation y el pipeline
+completo del main) se dan RESUELTAS. Lo que hay que implementar son las
+Preguntas 6 y 7 (Pasos 7 y 8), que anaden la toma de decisiones del
+Tema 10: con el mismo modelo de transicion, el robot calcula mediante
+value iteration los valores Q(s,a) para llegar a una celda objetivo
+(goal), y navega hasta ella decidiendo sobre su CREENCIA (no conoce su
+posicion).
 
-Ejecuta el fichero tal cual para ver la casa generada (nada de lo que
-hay que implementar se llama todavia):
+Ejecuta el fichero tal cual para ver la localizacion con el HMM ya
+funcionando (lo que hay que implementar aun no se llama):
     python3 practica4_enunciado.py --seed 42
 """
 
@@ -69,12 +73,13 @@ class LocalizingRobot:
         self.belief: Dict[Coord, float] = {cell: 1.0 / len(free_cells) for cell in free_cells}
 
     # ------------------------------------------------------------------
-    # Pregunta 1
+    # Pregunta 1 (RESUELTA: se da hecha, no es TODO)
     # ------------------------------------------------------------------
 
     def init_pose(self, x0: int, y0: int) -> None:
         """Fija una creencia inicial determinista: bel(x0,y0)=1, el resto 0."""
-        raise NotImplementedError("TODO: bel(x0,y0)=1.0, bel(cualquier otra celda)=0.0")
+        for cell in self.belief:
+            self.belief[cell] = 1.0 if cell == (x0, y0) else 0.0
 
     def most_likely_pose(self) -> Tuple[Coord, float]:
         """Dado: la celda con mayor creencia, y su probabilidad."""
@@ -82,7 +87,7 @@ class LocalizingRobot:
         return best_cell, self.belief[best_cell]
 
     # ------------------------------------------------------------------
-    # Pregunta 2: paso de prediccion (modelo de movimiento)
+    # Pregunta 2 (RESUELTA): paso de prediccion (modelo de movimiento)
     # ------------------------------------------------------------------
 
     def move(self, action: str) -> None:
@@ -98,23 +103,29 @@ class LocalizingRobot:
             es un muro, toda la masa se queda en el origen (no puede
             "salir" de la casa).
         """
-        raise NotImplementedError(
-            "TODO: construye new_belief (diccionario a 0.0 en todas las celdas); "
-            "para cada (x,y) con bel_t(x,y)>0: si action=='STAY', suma toda su masa a (x,y); "
-            "si no, calcula dest=(x+dx,y+dy) con DIRECTIONS[action]; si world.is_free(*dest), "
-            "reparte move_success_prob a dest y (1-move_success_prob) a (x,y); "
-            "si no es libre, toda la masa se queda en (x,y). Al final, self.belief = new_belief"
-        )
+        new_belief: Dict[Coord, float] = {cell: 0.0 for cell in self.belief}
+        for (x, y), p in self.belief.items():
+            if p == 0.0:
+                continue
+            if action == "STAY":
+                new_belief[(x, y)] += p
+                continue
+            dx, dy = DIRECTIONS[action]
+            dest = (x + dx, y + dy)
+            if self.world.is_free(*dest):
+                new_belief[dest] += self.move_success_prob * p
+                new_belief[(x, y)] += (1.0 - self.move_success_prob) * p
+            else:
+                new_belief[(x, y)] += p
+        self.belief = new_belief
 
     # ------------------------------------------------------------------
-    # Pregunta 3: modelo del sensor de contacto con paredes
+    # Pregunta 3 (RESUELTA): modelo del sensor de contacto con paredes
     # ------------------------------------------------------------------
 
     def wall_pattern_at(self, x: int, y: int) -> WallPattern:
         """El patron de contacto con paredes REAL en (x,y) (sin ruido)."""
-        raise NotImplementedError(
-            "TODO: {d: self.world.is_wall(x+dx, y+dy) for d, (dx,dy) in DIRECTIONS.items()}"
-        )
+        return {d: self.world.is_wall(x + dx, y + dy) for d, (dx, dy) in DIRECTIONS.items()}
 
     def sensor_likelihood(self, measured: WallPattern, true_pattern: WallPattern) -> float:
         """
@@ -124,13 +135,15 @@ class LocalizingRobot:
           EXACTAMENTE una (4 patrones posibles, 0.075 cada uno);
           0 si difieren en 2 o mas.
         """
-        raise NotImplementedError(
-            "TODO: cuenta en cuantas direcciones difieren measured y true_pattern; "
-            "0 diferencias -> SENSOR_MATCH_PROB; 1 diferencia -> SENSOR_ONE_BIT_FLIP_PROB; 2+ -> 0.0"
-        )
+        diff = sum(1 for d in DIRECTIONS if measured[d] != true_pattern[d])
+        if diff == 0:
+            return SENSOR_MATCH_PROB
+        if diff == 1:
+            return SENSOR_ONE_BIT_FLIP_PROB
+        return 0.0
 
     # ------------------------------------------------------------------
-    # Pregunta 4: paso de correccion (observacion)
+    # Pregunta 4 (RESUELTA): paso de correccion (observacion)
     # ------------------------------------------------------------------
 
     def observation(self, measured: WallPattern) -> None:
@@ -139,11 +152,15 @@ class LocalizingRobot:
         verosimilitud de haber medido `measured` estando en (x,y), y
         normaliza para que vuelva a sumar 1.
         """
-        raise NotImplementedError(
-            "TODO: para cada (x,y) en self.belief, multiplica bel(x,y) por "
-            "sensor_likelihood(measured, wall_pattern_at(x,y)); despues normaliza "
-            "(divide cada valor por la suma total de self.belief)"
-        )
+        for (x, y) in self.belief:
+            true_pattern = self.wall_pattern_at(x, y)
+            self.belief[(x, y)] *= self.sensor_likelihood(measured, true_pattern)
+
+        total = sum(self.belief.values())
+        if total == 0:
+            raise ValueError("la observacion es incompatible con toda creencia previa (bel suma 0)")
+        for cell in self.belief:
+            self.belief[cell] /= total
 
     # ------------------------------------------------------------------
     # Dado: misma formula de transicion que la Pregunta 2, pero para una
@@ -341,45 +358,47 @@ def main() -> None:
 
     print(f"CasaRobot: {world.width}x{world.height}, {len(world.rooms)} habitaciones, seed={args.seed}")
     print(f"Posición real inicial: {true_robot.pos}\n")
-    print("Creencia inicial (uniforme sobre las celdas libres):")
+    # ----------------------------------------------------------------
+    # Pasos 2-6 (Preguntas 1-5, RESUELTAS): localizacion con el HMM.
+    # init_pose, primera observacion y bucle movimiento + observacion.
+    # ----------------------------------------------------------------
+    if args.unknown_start:
+        print("Creencia inicial (posición desconocida, uniforme sobre las celdas libres):")
+        world.print(heat=localizer.belief, **heat_kwargs)
+    else:
+        # Simplificación habitual en la literatura de localización (y en la
+        # práctica del año pasado): posición inicial CONOCIDA. La incertidumbre
+        # real de esta práctica sigue viniendo del movimiento (0.8 de éxito)
+        # y del sensor (0.7 de acierto) -- ver --unknown-start para el caso
+        # sin información inicial, más realista pero más difícil de ilustrar.
+        localizer.init_pose(*true_robot.pos)
+        print("Creencia inicial (posición conocida, --unknown-start para partir de incertidumbre total):")
+        world.print(robot_pos=true_robot.pos, heat=localizer.belief, **heat_kwargs)
+
+    initial_pattern = true_robot.wall_contact()
+    localizer.observation(simulate_noisy_wall_observation(initial_pattern, rng))
+    print("\nTras la primera observación:")
     world.print(robot_pos=true_robot.pos, heat=localizer.belief, **heat_kwargs)
 
-    # ----------------------------------------------------------------
-    # Paso 2: Q1 -- init_pose (opcional, simplifica la demo: sin ella
-    # la posición inicial es realmente desconocida, ver --unknown-start)
-    # ----------------------------------------------------------------
-    # if not args.unknown_start:
-    #     localizer.init_pose(*true_robot.pos)
-    #     print("\nCreencia tras init_pose (posición conocida):")
-    #     world.print(robot_pos=true_robot.pos, heat=localizer.belief, **heat_kwargs)
+    for step in range(1, args.steps + 1):
+        action = rng.choice(list(DIRECTIONS.keys()))
+        simulate_directed_move(true_robot, action, rng, move_success_prob=args.move_success_prob)
+        localizer.move(action)
+        measured = simulate_noisy_wall_observation(true_robot.wall_contact(), rng)
+        localizer.observation(measured)
 
-    # ----------------------------------------------------------------
-    # Paso 3: Q3+Q4 -- primera observación
-    # ----------------------------------------------------------------
-    # initial_pattern = true_robot.wall_contact()
-    # localizer.observation(simulate_noisy_wall_observation(initial_pattern, rng))
-    # print("\nTras la primera observación:")
-    # world.print(robot_pos=true_robot.pos, heat=localizer.belief, **heat_kwargs)
+        print(f"\nPaso {step}: acción intentada {action}. Posición real: {true_robot.pos}")
+        world.print(robot_pos=true_robot.pos, heat=localizer.belief, **heat_kwargs)
 
-    # ----------------------------------------------------------------
-    # Paso 4-5: Q2+Q4 -- bucle de movimiento + observación (Q5: pipeline completo)
-    # ----------------------------------------------------------------
-    # for step in range(1, args.steps + 1):
-    #     action = rng.choice(list(DIRECTIONS.keys()))
-    #     simulate_directed_move(true_robot, action, rng, move_success_prob=args.move_success_prob)
-    #     localizer.move(action)
-    #     measured = simulate_noisy_wall_observation(true_robot.wall_contact(), rng)
-    #     localizer.observation(measured)
-    #     print(f"\nPaso {step}: acción intentada {action}. Posición real: {true_robot.pos}")
-    #     world.print(robot_pos=true_robot.pos, heat=localizer.belief, **heat_kwargs)
-    #
-    # guess, confidence = localizer.most_likely_pose()
-    # print(f"\nEstimación final: {guess} (confianza {confidence:.3f}) -- posición real: {true_robot.pos}")
+    guess, confidence = localizer.most_likely_pose()
+    print(f"\nEstimación final: {guess} (confianza {confidence:.3f}) -- posición real: {true_robot.pos}")
 
     # ----------------------------------------------------------------
     # Paso 7: Q6 -- value iteration y política hacia un goal
     # ----------------------------------------------------------------
     # goal = tuple(args.goal) if args.goal else default_goal(world, true_robot.pos)
+    # if not world.is_free(*goal):
+    #     raise SystemExit(f"--goal {goal} no es una celda libre")
     # values = localizer.value_iteration(goal)
     # policy = localizer.greedy_policy(values, goal)
     # print(f"\nValores V*(s) hacia el goal {goal}:")
