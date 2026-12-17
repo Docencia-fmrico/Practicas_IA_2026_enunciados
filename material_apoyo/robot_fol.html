@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>El robot de la casa: de la lógica de primer orden al grafo de conocimiento</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EEF2F5;--surface:#FFFFFF;--ink:#16203A;--muted:#5B6579;--rule:#C7D0DB;--grid:rgba(39,71,168,.06);
+  --blue:#2747A8;--blue-soft:#DDE5FA;--true:#1D7A57;--true-soft:#DCF1E7;--false:#B0322B;--false-soft:#F8E1DE;
+  --infer:#9A6400;--infer-soft:#FBEFD6;
+  color-scheme:light;box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0E141E;--surface:#16202E;--ink:#E5EAF2;--muted:#9AA5B6;--rule:#2C394C;--grid:rgba(143,169,255,.05);
+    --blue:#91A9FF;--blue-soft:#1F2C4D;--true:#5CC79C;--true-soft:#15352A;--false:#F08277;--false-soft:#3D1E1C;
+    --infer:#E5B65E;--infer-soft:#3A2D13;color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0E141E;--surface:#16202E;--ink:#E5EAF2;--muted:#9AA5B6;--rule:#2C394C;--grid:rgba(143,169,255,.05);
+  --blue:#91A9FF;--blue-soft:#1F2C4D;--true:#5CC79C;--true-soft:#15352A;--false:#F08277;--false-soft:#3D1E1C;
+  --infer:#E5B65E;--infer-soft:#3A2D13;color-scheme:dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{
+  margin:0;color:var(--ink);background-color:var(--paper);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px;
+  font-family:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.5;
+}
+.f,.expr,svg text,ul.tree,.ktrace,.triples{font-family:"STIX Two Text","Cambria Math","Times New Roman",serif}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 48px}
+header h1{font-size:clamp(1.55rem,3.2vw,2.2rem);line-height:1.15;margin:0 0 6px;font-weight:600;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted);max-width:68ch}
+.sheet{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:24px;margin-top:22px}
+@media (max-width:880px){.sheet{padding:18px}}
+.lab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start}
+@media (max-width:880px){.lab{grid-template-columns:1fr}.map{order:-1}}
+@media (min-width:881px){.map{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px)}}
+h2{font-size:1.3rem;line-height:1.25;margin:0 0 8px;font-weight:600}
+h3{font-size:1rem;margin:22px 0 8px;font-weight:600}
+.lede{color:var(--muted);margin:0 0 16px;max-width:62ch}
+.note{color:var(--muted);font-size:.92rem;margin:12px 0 0;max-width:64ch}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{font:inherit;font-size:.92rem;padding:7px 12px;border-radius:6px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--blue)}
+.btn[aria-pressed="true"]{border-color:var(--blue);background:var(--blue-soft)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:var(--surface)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.queries{display:grid;gap:6px}
+.queries .btn{text-align:left}
+.verdict{display:inline-block;font-family:"Instrument Sans",sans-serif;font-weight:600;font-size:.8rem;padding:2px 10px;border-radius:999px;margin-left:8px;vertical-align:middle;white-space:nowrap}
+.verdict.t{background:var(--true-soft);color:var(--true)}
+.verdict.f{background:var(--false-soft);color:var(--false)}
+.verdict.u{background:var(--infer-soft);color:var(--infer)}
+.card{border:1px solid var(--rule);border-radius:8px;padding:12px 14px;margin-top:10px;background:var(--surface)}
+.card ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:.94rem}
+.card li{margin:2px 0}
+.expr{font-size:1.12rem;line-height:1.55;overflow-x:auto;white-space:nowrap;padding-bottom:2px}
+.gloss{color:var(--muted);font-size:.9rem;margin:0 0 4px}
+.defensa{background:var(--paper);border-style:dashed;margin-top:22px}
+.defensa b{font-weight:600}
+.canvas{background:var(--paper);border:1px solid var(--rule);border-radius:8px;overflow-x:auto}
+.canvas svg{display:block;width:100%;height:auto}
+sub{font-size:.68em}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-family:"STIX Two Text",serif;font-size:.92rem;padding:2px 8px;border-radius:6px;border:1px solid var(--rule);background:var(--paper)}
+.tag{font-family:"Instrument Sans",sans-serif;font-size:.8rem;color:var(--muted)}
+
+/* pasos */
+.stepper{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 22px;padding:0}
+.stepper a{display:flex;align-items:center;gap:8px;font-size:.9rem;padding:5px 12px 5px 5px;border-radius:999px;border:1px solid var(--rule);background:var(--paper);color:var(--muted);text-decoration:none}
+.stepper a:hover{border-color:var(--blue);color:var(--ink)}
+.stepper .num{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:1px solid var(--rule);font-family:"STIX Two Text",serif;color:var(--ink)}
+.stepper a.done .num{background:var(--blue-soft);border-color:var(--blue)}
+.stepper a[aria-current="step"]{color:var(--ink);border-color:var(--blue)}
+.stepper a[aria-current="step"] .num{background:var(--blue);border-color:var(--blue);color:var(--surface)}
+.nav{display:flex;justify-content:space-between;gap:8px;margin-top:24px}
+
+/* mapa */
+.kcell{fill:var(--surface);stroke:var(--rule);stroke-width:1}
+.kcell.wall{fill:var(--ink);stroke:var(--ink)}
+.kcell.reach{fill:var(--blue-soft)}
+.kcell.path,.kcell.res{fill:var(--true-soft)}
+.kcell.hov{stroke:var(--infer);stroke-width:3.5}
+.kclick{cursor:pointer}
+.kclick:hover .kcell{stroke:var(--blue);stroke-width:2}
+.kclick:focus{outline:none}
+.kclick:focus-visible .kcell{stroke:var(--blue);stroke-width:3}
+.klab{font-family:"Instrument Sans",sans-serif;font-size:11px;fill:var(--muted)}
+.kcell.wall + .klab{fill:var(--surface)}
+.kround{font-family:"Instrument Sans",sans-serif;font-size:11.5px;fill:var(--blue);text-anchor:end;font-weight:600}
+.kaxis{font-family:"Instrument Sans",sans-serif;font-size:13px;fill:var(--muted);text-anchor:middle;dominant-baseline:central}
+.kalias{font-family:"Instrument Sans",sans-serif;font-size:10.5px;fill:var(--infer);font-weight:600;text-anchor:end}
+.krob circle{fill:var(--blue)}
+.krob text{fill:var(--surface);font-family:"Instrument Sans",sans-serif;font-size:12px;font-weight:600;text-anchor:middle;dominant-baseline:central}
+.kobj{font-size:22px;text-anchor:middle;dominant-baseline:central}
+.kpath{fill:none;stroke:var(--true);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.kadj{stroke:var(--infer);stroke-width:2.5;stroke-linecap:round}
+.kasg{fill:none;stroke:var(--blue);stroke-width:3;stroke-dasharray:5 4}
+
+/* tablas y listas */
+.sigwrap{overflow-x:auto}
+.sig{border-collapse:collapse;width:100%;font-size:.92rem}
+.sig th,.sig td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+.sig th{color:var(--muted);font-weight:500}
+.sig td.f{white-space:nowrap}
+.fgroup{border:1px solid var(--rule);border-radius:8px;padding:8px 10px;margin:8px 0}
+.fgroup:hover,.fgroup:focus{border-color:var(--infer);outline:none}
+.fhead{display:flex;justify-content:space-between;gap:8px;font-size:.92rem;margin-bottom:6px}
+.fhead span{color:var(--muted)}
+.krules{list-style:none;margin:0;padding:0}
+.krules li{border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin:8px 0}
+.krules .expr{font-size:1.04rem;margin-top:4px}
+.fcard{cursor:default}
+.fcard:hover,.fcard:focus{border-color:var(--infer);outline:none}
+.rounds{list-style:none;margin:10px 0 0;padding:0;font-size:.92rem}
+.rounds summary{cursor:pointer;color:var(--muted)}
+.rounds ul{list-style:none;padding:4px 0 6px 14px;margin:0;font-family:"STIX Two Text",serif;max-height:200px;overflow:auto}
+ul.tree{list-style:none;margin:2px 0 2px 6px;padding-left:14px;border-left:1px solid var(--rule)}
+ul.tree.root{border-left:none;padding-left:0;margin-left:0;overflow-x:auto}
+ul.tree li{margin:3px 0;white-space:nowrap}
+ul.tree summary{cursor:pointer}
+.ubtn{font:inherit;font-family:"Instrument Sans",sans-serif;font-size:.76rem;padding:1px 7px;margin-left:6px;border-radius:999px;border:1px solid var(--rule);background:var(--surface);color:var(--blue);cursor:pointer;vertical-align:middle}
+.ubtn[aria-pressed="true"]{background:var(--blue);color:var(--surface);border-color:var(--blue)}
+ol.steps{margin:8px 0 0;padding-left:22px;font-size:.94rem}
+ol.steps li{margin:5px 0;padding-left:6px;border-left:3px solid var(--rule)}
+ol.steps li.bind{border-color:var(--blue)}
+ol.steps li.fail{border-color:var(--false);color:var(--false)}
+ol.steps li.ok{border-color:var(--true)}
+details.trace summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:12px}
+.ktrace{list-style:none;font-size:.92rem;max-height:260px;overflow:auto;margin:6px 0 0;padding:0}
+.ktrace li{white-space:nowrap}
+.switch{display:flex;gap:10px;align-items:flex-start;margin:8px 0;cursor:pointer}
+.switch input{accent-color:var(--blue);width:18px;height:18px;margin-top:3px;flex:none}
+.triples{list-style:none;margin:6px 0 0;padding:0;max-height:220px;overflow:auto;font-size:.95rem}
+.triples li.inf{color:var(--infer)}
+.triples li.srcb{color:var(--blue)}
+.ge line{stroke:var(--muted);stroke-width:1.2}
+.ge.inf line{stroke:var(--infer);stroke-dasharray:4 3}
+.ge.same line{stroke:var(--blue);stroke-dasharray:2 3;stroke-width:1.8}
+.ge.hl line{stroke:var(--blue);stroke-width:2.8;stroke-dasharray:none}
+.ge .el rect{fill:var(--paper)}
+.ge .el text{font-family:"Instrument Sans",sans-serif;font-size:9.5px;fill:var(--muted);text-anchor:middle;dominant-baseline:central}
+.ge.inf .el text{fill:var(--infer)}
+.ge.hl .el text{fill:var(--blue);font-weight:600}
+.gn circle,.gn rect{fill:var(--surface);stroke:var(--ink);stroke-width:1.2}
+.gn.wall circle{fill:var(--ink)}
+.gn.wall text{fill:var(--surface)}
+.gn.cls rect{fill:var(--paper)}
+.gn.srcb rect{stroke:var(--blue)}
+.gn.hit circle,.gn.hit rect{fill:var(--true-soft);stroke:var(--true);stroke-width:2.2}
+.gn text{font-family:"Instrument Sans",sans-serif;font-size:10px;fill:var(--ink);text-anchor:middle;dominant-baseline:central}
+.gzone{font-family:"Instrument Sans",sans-serif;font-size:10.5px;fill:var(--muted)}
+footer{color:var(--muted);font-size:.85rem;margin-top:18px}
+@media (prefers-reduced-motion: no-preference){.kcell{transition:fill .15s,stroke .15s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>El robot de la casa</h1>
+  <p>Un ejemplo práctico para el capítulo 7: se construye una base de conocimiento en lógica de primer orden, se comprueba sobre su modelo, se razona con ella y, al final, se publica como grafo de conocimiento.</p>
+</header>
+
+<main class="sheet">
+  <ol class="stepper" id="steps" aria-label="Pasos"></ol>
+  <div class="lab">
+    <div id="panel"></div>
+    <div class="map">
+      <div class="canvas"><svg id="map" viewBox="0 0 440 300" role="img" aria-label="Mapa de la casa"></svg></div>
+      <p class="note" id="mapnote"></p>
+    </div>
+  </div>
+  <div class="nav">
+    <a class="btn" id="prev" href="#">Paso anterior</a>
+    <a class="btn primary" id="next" href="#">Paso siguiente</a>
+  </div>
+</main>
+<footer>Material de apoyo al capítulo «Lógica de primer orden y grafos de conocimiento».</footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ===================== Mundo ===================== */
+const KW=6,KH=4,COLS="ABCDEF";
+const cellName=(x,y)=>COLS[x]+(y+1);
+const cxy=n=>[COLS.indexOf(n[0]),+n.slice(1)-1];
+const ALLCELLS=[];for(let y=0;y<KH;y++)for(let x=0;x<KW;x++)ALLCELLS.push(cellName(x,y));
+const neigh=c=>{const [x,y]=cxy(c);return [[1,0],[-1,0],[0,1],[0,-1]].map(([a,b])=>[x+a,y+b]).filter(([a,b])=>a>=0&&b>=0&&a<KW&&b<KH).map(([a,b])=>cellName(a,b))};
+const KOBJ=[["taza","☕"],["llaves","🔑"]];
+const COCINA="E1";
+const PRESETS={
+  casa:{walls:["C1","C2","E3","E4","B4"],robot:"A1",obj:{taza:"F4",llaves:"D1"}},
+  pasillo:{walls:["B1","B2","B3","D2","D3","D4"],robot:"A1",obj:{taza:"F4",llaves:"C1"}},
+  encerradas:{walls:["D1","D2","E2","F2","B3","C3"],robot:"A1",obj:{taza:"A4",llaves:"F1"}}
+};
+let world;
+
+/* ===================== Términos ===================== */
+const NOVARS=new Set();
+function parse(src,VS){
+  VS=VS||NOVARS;
+  const toks=src.match(/[A-Za-z_][A-Za-z0-9_]*|[(),]|\S/g)||[];let i=0;
+  function term(){
+    const t=toks[i++];
+    if(toks[i]==="("){i++;const args=[];for(;;){args.push(term());const c=toks[i++];if(c===")")break}return {k:"app",n:t,args}}
+    return VS.has(t)?{k:"var",n:t}:{k:"const",n:t};
+  }
+  return term();
+}
+function kf(t){
+  if(t.k==="app") return `${esc(t.n)}(${t.args.map(kf).join(", ")})`;
+  if(t.k==="var"){const m=/^(.*)_(\d+)$/.exec(t.n);return m?`<i>${esc(m[1])}</i><sub>${m[2]}</sub>`:`<i>${esc(t.n)}</i>`}
+  return esc(t.n);
+}
+const plain=t=>t.k==="app"?`${t.n}(${t.args.map(plain).join(",")})`:t.n;
+function apply(t,th){
+  if(t.k==="var") return th.has(t.n)?th.get(t.n):t;
+  if(t.k==="app") return {k:"app",n:t.n,args:t.args.map(a=>apply(a,th))};
+  return t;
+}
+const occurs=(v,t)=>t.k==="var"?t.n===v:(t.k==="app"&&t.args.some(a=>occurs(v,a)));
+function eq(a,b){
+  if(a.k!==b.k||a.n!==b.n) return false;
+  if(a.k!=="app") return true;
+  return a.args.length===b.args.length&&a.args.every((x,i)=>eq(x,b.args[i]));
+}
+function varsOf(t,acc){if(t.k==="var")acc.add(t.n);else if(t.k==="app")t.args.forEach(a=>varsOf(a,acc));return acc}
+const isGround=t=>t.k==="var"?false:(t.k==="app"?t.args.every(isGround):true);
+
+/* Unificación (Sección 7.5.2), con registro de pasos */
+function unify(a,b,th,log){
+  a=apply(a,th);b=apply(b,th);
+  if(eq(a,b)){log.push({t:"ok",m:`${kf(a)} y ${kf(b)} ya son idénticos.`});return th}
+  if(a.k==="var") return bind(a,b,th,log);
+  if(b.k==="var") return bind(b,a,th,log);
+  if(a.k==="app"&&b.k==="app"){
+    if(a.n!==b.n){log.push({t:"fail",m:`Predicados distintos: ${esc(a.n)} frente a ${esc(b.n)}. Ninguna sustitución los iguala.`});return null}
+    if(a.args.length!==b.args.length){log.push({t:"fail",m:`Aridad distinta: ${a.args.length} frente a ${b.args.length}.`});return null}
+    log.push({t:"step",m:`Mismo predicado, ${esc(a.n)}, con ${a.args.length} argumento${a.args.length>1?"s":""}: se comparan uno a uno.`});
+    for(let i=0;i<a.args.length;i++){th=unify(a.args[i],b.args[i],th,log);if(!th)return null}
+    return th;
+  }
+  if(a.k==="const"&&b.k==="const"){log.push({t:"fail",m:`${esc(a.n)} y ${esc(b.n)} son constantes distintas: la unificación solo sustituye variables.`});return null}
+  log.push({t:"fail",m:`Una constante no encaja con un término compuesto.`});return null;
+}
+function bind(v,t,th,log){
+  if(occurs(v.n,t)){log.push({t:"fail",m:`Occurs check: ${kf(v)} aparece dentro de ${kf(t)}.`});return null}
+  const one=new Map([[v.n,t]]),n=new Map();
+  th.forEach((val,k)=>n.set(k,apply(val,one)));n.set(v.n,t);
+  log.push({t:"bind",m:`${kf(v)} es una variable: se añade <span class="f">${kf(v)}/${kf(t)}</span>.`});
+  return n;
+}
+function match(p,f,th){
+  if(p.k==="var"){if(th.has(p.n))return eq(th.get(p.n),f)?th:null;const n=new Map(th);n.set(p.n,f);return n}
+  if(p.k!==f.k||p.n!==f.n) return null;
+  if(p.k==="app"){if(p.args.length!==f.args.length)return null;for(let i=0;i<p.args.length;i++){th=match(p.args[i],f.args[i],th);if(!th)return null}}
+  return th;
+}
+function* solve(P,i,th,F){
+  if(i===P.length){yield th;return}
+  for(const f of F){const n=match(P[i],f.t,th);if(n) yield* solve(P,i+1,n,F)}
+}
+
+/* ===================== Base de conocimiento ===================== */
+const KV=new Set(["r","o","c","d"]),KVORDER=["r","o","c","d"];
+const RULES=[
+  {id:"R1",name:"Simetría de la adyacencia",P:["Adyacente(c,d)"],C:"Adyacente(d,c)"},
+  {id:"R2",name:"El robot alcanza su propia celda",P:["Robot(r)","EstaEn(r,c)"],C:"Alcanzable(r,c)"},
+  {id:"R3",name:"Expansión a celdas libres vecinas",P:["Adyacente(c,d)","Libre(d)","Alcanzable(r,c)"],C:"Alcanzable(r,d)"},
+  {id:"R4",name:"Recoger lo que está a su alcance",P:["Objeto(o)","EnCelda(o,c)","Alcanzable(r,c)"],C:"PuedeRecoger(r,o)"},
+  {id:"R5",name:"Sensor de contacto",P:["EstaEn(r,c)","Adyacente(c,d)","Muro(d)"],C:"TocaMuro(r)"}
+].map(r=>{
+  const P=r.P.map(s=>parse(s,KV)),C=parse(r.C,KV),vs=new Set();
+  varsOf(C,vs);P.forEach(p=>varsOf(p,vs));
+  return {...r,P,C,vars:KVORDER.filter(v=>vs.has(v))};
+});
+const ruleHtml=r=>`${r.vars.map(v=>`∀<i>${v}</i>`).join(" ")} (${r.P.map(kf).join(" ∧ ")} ⇒ ${kf(r.C)})`;
+const groundings=(r,n)=>{const dom={r:1,o:KOBJ.length,c:n,d:n};return r.vars.reduce((a,v)=>a*dom[v],1)};
+const groundExpl=(r,n)=>{const dom={r:[1,"robot","robots"],o:[KOBJ.length,"objeto","objetos"],c:[n,"celda","celdas"],d:[n,"celda","celdas"]};
+  return `Sin variables, una cláusula por cada combinación de valores: ${r.vars.map(v=>{const [k,s,p]=dom[v];return `<i>${v}</i> (${k} ${k===1?s:p})`}).join(" × ")} = ${groundings(r,n)} cláusulas.`};
+
+const st={stage:0,tool:"muro",hover:null,facts:[],fc:null,round:-1,bc:null,qsrc:null,uni:null,assign:"B2",
+  kg:{mat:false,same:false,owa:true,q:"q1",layers:{tipo:false,ady:true,alc:false}}};
+function load(p){const P=PRESETS[p];world={walls:new Set(P.walls),robot:P.robot,obj:{...P.obj}};changed()}
+function changed(){st.facts=buildFacts();st.fc=null;st.round=-1;st.bc=null;st.qsrc=null;st.uni=null}
+function buildFacts(){
+  const L=[],add=(s,g)=>L.push({t:parse(s),k:s,g});
+  add("Robot(rob)","Robot");
+  KOBJ.forEach(([o])=>add(`Objeto(${o})`,"Objeto"));
+  add(`EstaEn(rob,${world.robot})`,"EstaEn");
+  KOBJ.forEach(([o])=>add(`EnCelda(${o},${world.obj[o]})`,"EnCelda"));
+  ALLCELLS.forEach(c=>world.walls.has(c)?add(`Muro(${c})`,"Muro"):add(`Libre(${c})`,"Libre"));
+  ALLCELLS.forEach(c=>{const [x,y]=cxy(c);
+    if(x+1<KW) add(`Adyacente(${c},${cellName(x+1,y)})`,"Adyacente");
+    if(y+1<KH) add(`Adyacente(${c},${cellName(x,y+1)})`,"Adyacente");
+  });
+  return L;
+}
+
+/* Forward chaining por rondas (Sección 7.5.3) */
+function forward(){
+  if(st.fc) return st.fc;
+  const known=new Map(st.facts.map(f=>[f.k,f])),rounds=[];
+  for(let it=1;it<80;it++){
+    const F=[...known.values()],fresh=new Map();
+    for(const r of RULES) for(const th of solve(r.P,0,new Map(),F)){
+      const c=apply(r.C,th),k=plain(c);
+      if(!known.has(k)&&!fresh.has(k)) fresh.set(k,{t:c,k,rule:r.id,theta:r.vars.map(v=>`<i>${v}</i>/${kf(th.get(v))}`).join(", ")});
+    }
+    if(!fresh.size) break;
+    fresh.forEach((v,k)=>known.set(k,v));rounds.push([...fresh.values()]);
+  }
+  return st.fc={rounds,derived:[].concat(...rounds)};
+}
+
+/* Backward chaining (Sección 7.5.4) con comprobación de bucles */
+function variantKey(t){
+  const m=new Map();
+  const f=u=>u.k==="var"?"?"+(m.has(u.n)?m.get(u.n):(m.set(u.n,m.size),m.size-1)):(u.k==="app"?u.n+"("+u.args.map(f).join(",")+")":u.n);
+  return f(t);
+}
+function* bcAll(goals,th,anc,ctx){
+  if(!goals.length){yield [th,[]];return}
+  for(const [th1,n1] of bcOne(goals[0],th,anc,ctx))
+    for(const [th2,ns] of bcAll(goals.slice(1),th1,anc,ctx)) yield [th2,[n1,...ns]];
+}
+function* bcOne(g,th,anc,ctx){
+  if(++ctx.steps>ctx.limit) throw new Error("limite");
+  const G=apply(g,th),key=variantKey(G),ground=isGround(G);
+  if(ground&&ctx.proved.has(key)){ctx.reused++;yield [th,ctx.proved.get(key)];return}
+  if(anc.has(key)||(ground&&ctx.tried.has(key))){ctx.pruned++;return}
+  if(ground) ctx.tried.add(key);
+  ctx.trace.push({d:anc.size,g:kf(G)});
+  const anc2=new Set(anc);anc2.add(key);
+  const mk=n=>{n.id=ctx.nodes.push(n)-1;return n};
+  for(const f of st.facts){
+    if(f.t.n!==G.n) continue;
+    const th2=unify(G,f.t,th,[]);if(!th2) continue;
+    const node=mk({g:kf(f.t),how:"hecho",wall:f.t.n==="Muro"?f.t.args[0].n:null,uni:{goal:G,head:f.t,src:"el hecho"}});
+    if(ground){ctx.proved.set(key,node);yield [th2,node];return}
+    yield [th2,node];
+  }
+  for(const r of RULES){
+    if(r.C.n!==G.n) continue;
+    const n=++ctx.ren,m=new Map(r.vars.map(v=>[v,{k:"var",n:v+"_"+n}]));
+    const head=apply(r.C,m),th1=unify(G,head,th,[]);if(!th1) continue;
+    for(const [th2,kids] of bcAll(r.P.map(p=>apply(p,m)),th1,anc2,ctx)){
+      const inst=apply(G,th2);
+      const node=mk({g:kf(inst),how:r.id,kids,
+        theta:r.vars.map(v=>`<i>${v}</i>/${kf(apply(m.get(v),th2))}`).join(", "),
+        cell:inst.n==="Alcanzable"?inst.args[1].n:null,
+        uni:{goal:G,head,src:`la conclusión de ${r.id}, con sus variables renombradas`}});
+      if(ground){ctx.proved.set(key,node);yield [th2,node];return}
+      yield [th2,node];
+    }
+  }
+}
+function ask(src){
+  const q=parse(src,new Set(["o"]));
+  const ctx={steps:0,limit:60000,proved:new Map(),tried:new Set(),trace:[],pruned:0,reused:0,ren:0,nodes:[],overflow:false};
+  const answers=[],seen=new Set();
+  try{
+    for(const [th,node] of bcOne(q,new Map(),new Set(),ctx)){
+      const k=plain(apply(q,th));
+      if(!seen.has(k)){seen.add(k);answers.push({th,node})}
+      if(isGround(q)) break;
+    }
+  }catch(e){ctx.overflow=true}
+  const path=[],walls=new Set();
+  if(answers.length){
+    (function walk(n){if(n.cell)path.push(n.cell);if(n.wall)walls.add(n.wall);(n.kids||[]).forEach(walk)})(answers[0].node);
+    path.reverse();
+  }
+  st.qsrc=src;st.uni=null;
+  st.bc={q,answers,ctx,path,walls};
+}
+
+/* ===================== Modelo pretendido (Sección 7.4.2) ===================== */
+function reachSet(){
+  const seen=new Set([world.robot]),Q=[world.robot];
+  while(Q.length){const c=Q.shift();neigh(c).forEach(d=>{if(!world.walls.has(d)&&!seen.has(d)){seen.add(d);Q.push(d)}})}
+  return seen;
+}
+function formulas(){
+  const reach=reachSet(),R=world.robot,o=world.obj;
+  const V=b=>`<span class="verdict ${b?"t":"f"}">${b?"Verdadera":"Falsa"}</span>`;
+  const c=st.assign,free=!world.walls.has(c),al=reach.has(c);
+  const wallsNear=neigh(R).filter(d=>world.walls.has(d));
+  const same=o.taza===o.llaves;
+  const inA1=KOBJ.map(([k])=>k).filter(k=>o[k]==="A1");
+  return [
+    {h:"Una variable libre (7.3.3)",
+     g:"«La celda c es libre y alcanzable». No es una sentencia: su valor depende de qué objeto se asigne a c.",
+     e:`Libre(<i>c</i>) ∧ Alcanzable(rob, <i>c</i>)`,v:free&&al,cells:[c],
+     items:[`Con la asignación <i>c</i> = ${c}: Libre(${c}) es ${free?"verdadera":"falsa"} y Alcanzable(rob, ${c}) es ${al?"verdadera":"falsa"}.`,`Pulsa otra celda del mapa para cambiar la asignación.`]},
+    {h:"El orden de los cuantificadores (7.3.4)",
+     g:"«Todo objeto está en alguna celda».",
+     e:`∀<i>o</i> (Objeto(<i>o</i>) ⇒ ∃<i>c</i> EnCelda(<i>o</i>, <i>c</i>))`,v:true,cells:KOBJ.map(([k])=>o[k]),
+     items:[...KOBJ.map(([k])=>`Para <i>o</i> = ${k}, sirve <i>c</i> = ${o[k]}: cada objeto elige su propia celda.`),`Para el resto del dominio, Objeto(<i>o</i>) es falso y la implicación se cumple sin más.`]},
+    {g:"«Hay una celda en la que están todos los objetos». Mismas piezas que la anterior, pero ahora ∃<i>c</i> va delante: <i>c</i> se elige una sola vez, antes de mirar los objetos, y tiene que valer para todos.",
+     e:`∃<i>c</i> ∀<i>o</i> (Objeto(<i>o</i>) ⇒ EnCelda(<i>o</i>, <i>c</i>))`,v:same,cells:same?[o.taza]:[],
+     items:same
+       ?[`Probando <i>c</i> = ${o.taza}: están la taza y las llaves. Sirve para los dos objetos a la vez, así que la fórmula es verdadera.`]
+       :[`Hay que encontrar una sola celda <i>c</i> que valga para todos los objetos. Se prueban las candidatas:`,
+         `<i>c</i> = ${o.taza}: la taza sí está, las llaves no. No sirve.`,
+         `<i>c</i> = ${o.llaves}: las llaves sí están, la taza no. No sirve.`,
+         `Cualquier otra celda: no está ningún objeto. No sirve.`,
+         `Ninguna <i>c</i> sirve, así que la fórmula es falsa. En la anterior, en cambio, cada objeto podía elegir su propia celda. Para hacerla verdadera, vuelve al paso 1 y pon la taza y las llaves en la misma celda.`]},
+    {h:"La trampa de ∃ con ⇒ (7.3.2)",
+     g:"«Hay algún objeto en la celda A1», traducido con ∧ (la forma correcta).",
+     e:`∃<i>x</i> (Objeto(<i>x</i>) ∧ EnCelda(<i>x</i>, A1))`,v:inA1.length>0,cells:["A1"],
+     items:[inA1.length?`Testigo: <i>x</i> = ${inA1[0]}, que es un objeto y está en A1.`:`El testigo tiene que ser un objeto y estar en A1. La taza está en ${o.taza} y las llaves en ${o.llaves}: no hay ninguno, así que es falsa.`]},
+    {g:"La misma frase, traducida con ⇒ (un error habitual).",
+     e:`∃<i>x</i> (Objeto(<i>x</i>) ⇒ EnCelda(<i>x</i>, A1))`,v:true,cells:inA1.length?["A1"]:["B1"],
+     items:[inA1.length?`Testigo: <i>x</i> = ${inA1[0]}. Aquí coincide con la anterior, pero por casualidad.`:`Testigo: <i>x</i> = B1. B1 no es un objeto, así que Objeto(B1) ⇒ … es verdadera sin mirar nada más. Cualquier celda, o el propio rob, serviría igual.`,`Por eso con ∃ se usa ∧: con ⇒, la fórmula se cumple casi siempre y no dice lo que se quería decir.`]},
+    {h:"Una regla general sobre el dominio (7.4.3)",
+     g:"«Todos los objetos están al alcance del robot».",
+     e:`∀<i>o</i> (Objeto(<i>o</i>) ⇒ ∃<i>c</i> (EnCelda(<i>o</i>, <i>c</i>) ∧ Alcanzable(rob, <i>c</i>)))`,
+     v:KOBJ.every(([k])=>reach.has(o[k])),cells:KOBJ.map(([k])=>o[k]),
+     items:KOBJ.map(([k])=>reach.has(o[k])?`${k}: <i>c</i> = ${o[k]} es alcanzable.`:`${k}: está en ${o[k]}, que no es alcanzable; ningún <i>c</i> sirve. La fórmula falla aquí.`)}
+  ].map(f=>({...f,V:V(f.v)}));
+}
+
+/* ===================== Grafo de conocimiento (Secciones 7.6–7.7) ===================== */
+const lc=s=>s[0].toLowerCase()+s.slice(1);
+const toTriple=t=>t.args.length===1?[t.args[0].n,"tipo",t.n]:[t.args[0].n,lc(t.n),t.args[1].n];
+const SRCB=[["Cocina","tipo","ZonaDeCarga"],["Cocina","tieneEnchufe","«sí»"]];
+function triples(){
+  const T=st.facts.map(f=>({s:toTriple(f.t),kind:"exp"}));
+  SRCB.forEach(s=>T.push({s,kind:"srcb"}));
+  if(st.kg.mat) forward().derived.forEach(f=>T.push({s:toTriple(f.t),kind:"inf"}));
+  if(st.kg.same){
+    T.push({s:["Cocina","owl:sameAs",COCINA],kind:"srcb"});
+    SRCB.forEach(([s,p,o])=>T.push({s:[COCINA,p,o],kind:"inf"}));
+  }
+  return T;
+}
+const KQ=[
+  {id:"q1",label:"¿Qué objetos puede alcanzar rob?",target:"o",
+   pat:[["?o","tipo","Objeto"],["?o","enCelda","?c"],["rob","alcanzable","?c"]],
+   neg:"rob no puede alcanzar ningún objeto",
+   hint:()=>!st.kg.mat?"Ningún triple «alcanzable» está escrito: esa relación solo existe si se materializa lo que deduce la base.":""},
+  {id:"q2",label:"¿Qué celdas libres tocan un muro?",target:"c",
+   pat:[["?c","tipo","Libre"],["?c","adyacente","?d"],["?d","tipo","Muro"]],
+   neg:"ninguna celda libre toca un muro",
+   hint:()=>!st.kg.mat?"Solo están escritos los triples «adyacente» hacia el este y el sur; la otra mitad la produce R1 y no está en el grafo.":""},
+  {id:"q3",label:"¿Puede rob llegar a una zona de carga?",target:"z",
+   pat:[["?z","tipo","ZonaDeCarga"],["rob","alcanzable","?z"]],
+   neg:"rob no puede llegar a ninguna zona de carga",
+   hint:()=>!st.kg.same&&!st.kg.mat?"Faltan dos cosas: el plano llama «Cocina» a una celda que la base llama "+COCINA+", y la relación «alcanzable» no está materializada.":(!st.kg.same?"El plano llama «Cocina» a una celda que la base llama "+COCINA+". Sin afirmar la identidad, son dos nodos distintos.":(!st.kg.mat?"La identidad ya está afirmada, pero «alcanzable» no está materializada.":(world.walls.has(COCINA)?"La cocina ("+COCINA+") es un muro en esta casa.":"La cocina ("+COCINA+") no es alcanzable desde el robot en esta casa.")))},
+  {id:"q4",label:"¿Qué nivel de batería tiene rob?",target:"b",
+   pat:[["rob","nivelBateria","?b"]],
+   neg:"rob no tiene batería",
+   note:"Ninguna fuente habla de la batería."}
+];
+function runQuery(pat,T){
+  let res=[{b:{},used:[]}];
+  for(const [s,p,o] of pat){
+    const nr=[];
+    for(const r of res) for(const t of T){
+      const [ts,tp,to]=t.s;if(tp!==p) continue;
+      const b={...r.b};
+      const bt=(x,v)=>{if(x[0]==="?"){const k=x.slice(1);if(k in b)return b[k]===v;b[k]=v;return true}return x===v};
+      if(bt(s,ts)&&bt(o,to)) nr.push({b,used:[...r.used,t]});
+    }
+    res=nr;
+  }
+  const seen=new Set();
+  return res.filter(r=>{const k=JSON.stringify(r.b);if(seen.has(k))return false;seen.add(k);return true});
+}
+
+/* ===================== Pasos ===================== */
+const STEPS=[
+  ["mundo","Modela el mundo"],["vocabulario","Elige el vocabulario"],["hechos","Escribe los hechos"],
+  ["reglas","Escribe las reglas"],["modelo","Comprueba en el modelo"],["razonar","Razona con la base"],["grafo","Publica el grafo"]
+];
+const DEFENSA=[
+  "Si la casa tuviera una puerta que puede estar abierta o cerrada, ¿la representarías como un objeto, como una propiedad de una celda o como una relación entre dos celdas? Justifica la elección.",
+  "¿Por qué Alcanzable no se escribe a mano y Libre sí? ¿Qué se perdería si también se escribiera a mano?",
+  "Pon un muro nuevo en el paso 1 y vuelve aquí. ¿Qué hechos han cambiado? ¿Ha cambiado alguna regla?",
+  "Añade un sensor que detecte un objeto en la celda del robot: ¿qué predicado nuevo haría falta y qué regla lo definiría?",
+  "Pon la taza y las llaves en la misma celda. ¿Qué fórmula cambia de valor y por qué la otra no?",
+  "¿Por qué R3 pide Adyacente(c, d) antes que Alcanzable(r, c)? ¿Qué le pasaría a un backward chaining sin comprobación de bucles con el orden contrario?",
+  "Con la identidad afirmada pero sin materializar, ¿por qué sigue sin haber zona de carga alcanzable? ¿Qué operación falta: consultar, inferir o identificar?"
+];
+const MAPNOTE=[
+  "Pulsa una celda para colocar lo elegido. Un muro no puede ir bajo el robot ni bajo un objeto.",
+  "Cada celda tiene ya un nombre: es una constante del lenguaje.",
+  "Pasa el ratón por un grupo de hechos para verlo en el mapa.",
+  "Las reglas no mencionan ninguna celda concreta: valen para esta casa y para cualquier otra.",
+  "Pulsa una celda para asignársela a la variable libre c. Pasa el ratón por una fórmula para ver sus testigos.",
+  "Pulsa una celda para preguntar si es alcanzable. Azul: lo derivado por forward chaining. Verde: el camino de la última prueba.",
+  "Cada flecha es un triple. Gris: escrito en la base; ámbar discontinuo: inferido; azul punteado: identidad entre fuentes; azul grueso: usado por la consulta. Las aristas cortas sin etiqueta son estaEn (de rob a su celda) y enCelda (de cada objeto a la suya). Las celdas se dibujan en su sitio de la casa solo para que se lea mejor: el grafo no tiene coordenadas."
+];
+
+function p0(){
+  const tools=[["muro","Muro"],["robot","Robot"],["taza","☕ Taza"],["llaves","🔑 Llaves"]];
+  return `<h2>Modela el mundo</h2>
+  <p class="lede">Una casa en cuadrícula, como la HouseWorld de la Práctica 2: un robot, dos objetos de interés y algunos muros. Elige qué colocar y pulsa una celda del mapa.</p>
+  <h3>Colocar</h3><div class="row">${tools.map(([k,l])=>`<button class="btn" data-tool="${k}" aria-pressed="${st.tool===k}">${l}</button>`).join("")}</div>
+  <h3>Casas de ejemplo</h3><div class="row"><button class="btn" data-preset="casa">Casa</button><button class="btn" data-preset="pasillo">Pasillo</button><button class="btn" data-preset="encerradas">Llaves encerradas</button></div>
+  <p class="note">Todavía no hay conocimiento, solo un mundo. Los pasos siguientes lo convierten en símbolos sobre los que se puede razonar, y cualquier cambio que hagas aquí se propaga a todos ellos.</p>`;
+}
+function p1(){
+  const rows=[
+    ["rob, taza, llaves","constantes","—","El robot y los dos objetos."],
+    ["A1, B1, …, F4",`${ALLCELLS.length} constantes`,"—","Las celdas: cada una es un objeto del dominio."],
+    ["Robot(<i>r</i>), Objeto(<i>o</i>)","predicados","1","Categorías."],
+    ["Muro(<i>c</i>), Libre(<i>c</i>)","predicados","1","Estado de cada celda."],
+    ["EstaEn(<i>r</i>, <i>c</i>)","predicado","2","Dónde está el robot."],
+    ["EnCelda(<i>o</i>, <i>c</i>)","predicado","2","Dónde está cada objeto."],
+    ["Adyacente(<i>c</i>, <i>d</i>)","predicado","2","<i>c</i> y <i>d</i> comparten un lado."],
+    ["Alcanzable(<i>r</i>, <i>c</i>)","predicado","2","No se escribe: se deducirá."],
+    ["PuedeRecoger(<i>r</i>, <i>o</i>)","predicado","2","No se escribe: se deducirá."],
+    ["TocaMuro(<i>r</i>)","predicado","1","Sensor de contacto: se deducirá."]
+  ];
+  return `<h2>Elige el vocabulario</h2>
+  <p class="lede">Antes de escribir nada hay que decidir de qué objetos se habla y qué propiedades y relaciones importan (Sección 7.2). Esa elección, la signatura, condiciona todo lo que podrá expresarse después.</p>
+  <div class="sigwrap"><table class="sig"><thead><tr><th>Símbolo</th><th>Tipo</th><th>Aridad</th><th>Significado</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td class="f">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("")}</tbody></table></div>
+  <p class="note">En la Práctica 2 cada posición es un símbolo proposicional distinto, At(x, y, t). Aquí basta un predicado, EstaEn, y las celdas son objetos sobre los que se puede cuantificar (Sección 7.1).</p>`;
+}
+function p2(){
+  const groups=["Robot","Objeto","EstaEn","EnCelda","Muro","Libre","Adyacente"].map(g=>{
+    const fs=st.facts.filter(f=>f.g===g);if(!fs.length) return "";
+    return `<div class="fgroup" data-g="${g}" tabindex="0"><div class="fhead"><b class="f">${g}</b><span>${fs.length} hecho${fs.length>1?"s":""}</span></div><div class="chips">${fs.map(f=>`<span class="chip">${kf(f.t)}</span>`).join("")}</div></div>`;
+  }).join("");
+  return `<h2>Escribe los hechos</h2>
+  <p class="lede">Los hechos se leen directamente del mapa: es el camino mundo → símbolos del grounding (Sección 7.9.1). Pasa el ratón por un grupo para verlo en el mapa.</p>
+  ${groups}
+  <p class="note">Adyacente se escribe solo hacia el este y hacia el sur; la otra mitad la deducirá una regla. En total hay ${st.facts.length} hechos atómicos, y ninguno contiene variables.</p>`;
+}
+function p3(){
+  const n=ALLCELLS.length,tot=RULES.reduce((a,r)=>a+groundings(r,n),0),tot2=RULES.reduce((a,r)=>a+groundings(r,2*n),0);
+  return `<h2>Escribe las reglas</h2>
+  <p class="lede">Cada regla está cuantificada: se escribe una vez y vale para cualquier robot, objeto o celda (Sección 7.4.3). Todas son cláusulas definidas, así que sirven tanto para forward como para backward chaining.</p>
+  <ul class="krules">${RULES.map(r=>`<li><div><b>${r.id}</b> <span class="tag">${r.name}</span></div><div class="expr">${ruleHtml(r)}</div><div class="tag" style="margin-top:4px">${groundExpl(r,n)}</div></li>`).join("")}</ul>
+  <div class="card">${RULES.length} reglas de primer orden ocupan el lugar de ${tot} cláusulas proposicionales en esta casa de ${n} celdas. Con el doble de celdas seguirían siendo ${RULES.length} reglas, pero las cláusulas pasarían a ${tot2}. En la Práctica 2, además, cada símbolo se repite para cada instante <i>t</i> del horizonte.</div>
+  <p class="note">¿De dónde salen esas cifras? La lógica proposicional no tiene variables, así que cada regla hay que escribirla de nuevo para cada forma de sustituir sus variables por constantes concretas, y cada átomo resultante pasa a ser un símbolo distinto. De R1 saldrían Adyacente_A1_B1 ⇒ Adyacente_B1_A1, Adyacente_A1_A2 ⇒ Adyacente_A2_A1, Adyacente_A1_C3 ⇒ Adyacente_C3_A1, y así hasta cubrir los 24 × 24 pares de celdas. Una traducción mecánica las genera todas, aunque la mayoría (como A1 con C3, que no son vecinas) nunca se lleguen a usar.</p>
+  <p class="note">El orden de las premisas no cambia el significado, pero sí el coste del backward chaining: en R3 se pide primero Adyacente(<i>c</i>, <i>d</i>) para fijar <i>c</i> antes de preguntar Alcanzable(<i>r</i>, <i>c</i>), igual que se ordenan las cláusulas en Prolog (Sección 7.5.6).</p>`;
+}
+function p4(){
+  const F=formulas(),dom=ALLCELLS.length+1+KOBJ.length;
+  return `<h2>Comprueba fórmulas en el modelo</h2>
+  <p class="lede">La casa es una interpretación: fija qué denota cada constante y qué tuplas cumple cada predicado (Sección 7.4.2). Aquí las fórmulas se evalúan directamente sobre ella. Vuelve al paso 1, cambia la casa y observa qué cambia.</p>
+  ${F.map((f,i)=>`${f.h?`<h3>${f.h}</h3>`:""}<div class="card fcard" data-f="${i}" tabindex="0"><p class="gloss">${f.g}</p><div class="expr">${f.e}${f.V}</div><ul>${f.items.map(x=>`<li>${x}</li>`).join("")}</ul></div>`).join("")}
+  <p class="note">El dominio tiene ${dom} elementos: ${ALLCELLS.length} celdas, rob, la taza y las llaves. Los cuantificadores los recorren todos, no solo los del tipo que se tiene en mente; por eso las fórmulas llevan predicados de tipo como Objeto(<i>o</i>) o Muro(<i>d</i>).</p>`;
+}
+function roundsHtml(){
+  if(!st.fc||st.round<0) return `<p class="note">Aún no se ha derivado nada: solo están los hechos escritos a mano.</p>`;
+  const shown=st.fc.rounds.slice(0,st.round+1);
+  const lines=shown.map((Rr,i)=>{
+    const g=new Map();Rr.forEach(f=>{const k=f.t.n+" ("+f.rule+")";g.set(k,(g.get(k)||0)+1)});
+    return `<li><details><summary>Ronda ${i+1}: ${[...g].map(([k,c])=>`+${c} ${k}`).join(", ")}</summary><ul>${Rr.map(f=>`<li>${f.rule}, θ = {${f.theta}} → ${kf(f.t)}</li>`).join("")}</ul></details></li>`;
+  }).join("");
+  const done=st.round===st.fc.rounds.length-1,total=shown.reduce((a,r)=>a+r.length,0);
+  return `<ul class="rounds">${lines}</ul>`+(done?`<p style="margin:8px 0 0"><span class="verdict t" style="margin-left:0">Punto fijo</span> ${total} hechos derivados en ${st.fc.rounds.length} rondas; ninguna regla produce ya nada nuevo.</p>`:"")
+    +`<p class="note">Abre una ronda para ver cada sustitución: una misma regla se aplica muchas veces, con una θ distinta cada vez. En el mapa, el número de cada celda indica la ronda en que se dedujo Alcanzable, y crece con la distancia al robot, como en una búsqueda en anchura (Capítulo 3).</p>`;
+}
+function treeHtml(n){
+  const u=`<button class="ubtn" data-u="${n.id}" aria-pressed="${st.uni===n.id}">unificación</button>`;
+  if(n.how==="hecho") return `<li>${n.g} <span class="tag">hecho de la base</span>${u}</li>`;
+  return `<li><details open><summary>${n.g} <span class="tag">por ${n.how}, θ = {${n.theta}}</span>${u}</summary><ul class="tree">${n.kids.map(treeHtml).join("")}</ul></details></li>`;
+}
+function uniHtml(){
+  const b=st.bc;if(!b||st.uni===null) return "";
+  const n=b.ctx.nodes[st.uni],log=[],th=unify(n.uni.goal,n.uni.head,new Map(),log);
+  return `<div class="card"><b>Unificación del objetivo con ${n.uni.src}</b>
+  <div class="expr" style="margin-top:6px">${kf(n.uni.goal)} &nbsp;≟&nbsp; ${kf(n.uni.head)}</div>
+  <ol class="steps">${log.map(s=>`<li class="${s.t}">${s.m}</li>`).join("")}</ol>
+  <p style="margin:8px 0 0" class="f">MGU θ = {${[...th].map(([k,v])=>`${kf({k:"var",n:k})}/${kf(v)}`).join(", ")}}</p>
+  ${n.how!=="hecho"?`<p class="note">Las variables de la regla se renombran con un subíndice antes de unificar, para que no choquen con las del objetivo. La θ resultante se aplica después a todas las premisas de la regla.</p>`:""}</div>`;
+}
+function bcHtml(){
+  const b=st.bc;if(!b) return "";
+  const ok=b.answers.length>0,pl=(n,a,c)=>n===1?a:c;
+  let h=`<div class="card"><div class="expr">?- ${kf(b.q)}<span class="verdict ${ok?"t":(b.ctx.overflow?"u":"f")}">${ok?"Demostrado":(b.ctx.overflow?"Límite de pasos":"No se puede demostrar")}</span></div>`;
+  if(!isGround(b.q)&&ok){
+    const vs=[...varsOf(b.q,new Set())];
+    h+=`<p style="margin:8px 0 0">Respuestas: ${b.answers.map(a=>`<span class="f">{${vs.map(v=>`<i>${v}</i>/${kf(apply({k:"var",n:v},a.th))}`).join(", ")}}</span>`).join(", ")}</p>`;
+  }
+  const t=b.ctx.trace.length;
+  h+=`<p class="note">Se ${pl(t,"expandió","expandieron")} ${t} ${pl(t,"objetivo","objetivos")}; ${b.ctx.pruned} se ${pl(b.ctx.pruned,"descartó","descartaron")} porque ya estaba en curso o ya se había intentado, y ${b.ctx.reused} se ${pl(b.ctx.reused,"resolvió","resolvieron")} reutilizando una prueba anterior.</p>`;
+  if(!ok&&!b.ctx.overflow) h+=`<p class="note">La base no contiene ninguna regla que concluya negaciones, así que tampoco puede demostrar ¬${kf(b.q)}. Tratar este fallo como «falso» es adoptar la hipótesis de mundo cerrado (Sección 7.7.3): aquí sería razonable, porque el mapa está completo, pero no es lo que dice la lógica.</p>`;
+  h+=`</div>`;
+  if(ok){
+    h+=`<h3>Árbol de prueba${b.answers.length>1?" de la primera respuesta":""}</h3><p class="note" style="margin:0 0 6px">Pulsa «unificación» en cualquier nodo para ver cómo se obtiene su θ paso a paso (Sección 7.5.2).</p>`;
+    h+=uniHtml();
+    h+=`<ul class="tree root" style="margin-top:10px">${treeHtml(b.answers[0].node)}</ul>`;
+  }
+  h+=`<details class="trace"><summary>Traza de objetivos en el orden en que se intentaron (${t})</summary><ul class="ktrace">${b.ctx.trace.slice(0,400).map(x=>`<li style="padding-left:${Math.min(x.d,40)*10}px">${x.g}</li>`).join("")}</ul></details>`;
+  return h;
+}
+const QS=[
+  ["PuedeRecoger(rob,taza)","¿Puede rob recoger la taza?"],
+  ["PuedeRecoger(rob,llaves)","¿Puede rob recoger las llaves?"],
+  ["PuedeRecoger(rob,o)","¿Qué objetos puede recoger rob?"],
+  ["TocaMuro(rob)","¿Toca rob algún muro? (sensor)"]
+];
+function p5(){
+  const done=st.fc&&st.round===st.fc.rounds.length-1;
+  return `<h2>Razona con la base</h2>
+  <p class="lede">El mismo conocimiento sirve para dos usos: derivar todo lo que se sigue de él o responder una pregunta concreta. El motor no cambia; solo cambia la consulta.</p>
+  <h3>Derivar todo: forward chaining por rondas (7.5.3)</h3>
+  <div class="row"><button class="btn primary" data-fc="next" ${done?"disabled":""}>Siguiente ronda</button><button class="btn" data-fc="all" ${done?"disabled":""}>Hasta el punto fijo</button><button class="btn" data-fc="reset">Borrar lo derivado</button></div>
+  ${roundsHtml()}
+  <h3>Preguntar: backward chaining (7.5.4)</h3>
+  <div class="queries">${QS.map(([q,l])=>`<button class="btn" data-q="${q}" aria-pressed="${st.qsrc===q}">${l}</button>`).join("")}</div>
+  <p class="note">También puedes pulsar una celda del mapa para preguntar Alcanzable(rob, celda). El backward chaining parte siempre de los hechos escritos, no de lo derivado por forward chaining.</p>
+  ${bcHtml()}`;
+}
+const fmtTriple=([s,p,o])=>`⟨${esc(s)}, ${esc(p)}, ${esc(o)}⟩`;
+function p6(){
+  const T=triples(),Q=KQ.find(q=>q.id===st.kg.q),res=runQuery(Q.pat,T);
+  const nExp=T.filter(t=>t.kind==="exp").length,nInf=T.filter(t=>t.kind==="inf").length,nB=T.filter(t=>t.kind==="srcb").length;
+  let out=`<div class="expr" style="font-size:1rem">${Q.pat.map(p=>fmtTriple(p.map(x=>x[0]==="?"?"?"+x.slice(1):x)).replace(/\?([a-z])/g,"<i>$1</i>")).join(" ∧ ")}</div>`;
+  if(res.length){
+    const vals=[...new Set(res.map(r=>r.b[Q.target]))];
+    out+=`<p style="margin:10px 0 0">Respuesta: ${vals.map(v=>`<span class="verdict t" style="margin-left:0;margin-right:4px">${esc(v)}</span>`).join("")}</p>`;
+    out+=`<ul>${res.slice(0,12).map(r=>`<li class="f">${Object.entries(r.b).map(([k,v])=>`<i>${k}</i> = ${esc(v)}`).join(", ")}</li>`).join("")}${res.length>12?`<li>y ${res.length-12} más</li>`:""}</ul>`;
+    if(res.some(r=>r.used.some(t=>t.kind==="inf"))) out+=`<p class="note">La respuesta usa triples materializados o copiados por la identidad: sin ellos no aparecería.</p>`;
+    if(Q.id==="q2"&&!st.kg.mat) out+=`<p class="note">${Q.hint()}</p>`;
+  }else{
+    out+=st.kg.owa
+      ?`<p style="margin:10px 0 0"><span class="verdict u" style="margin-left:0">Sin respuesta</span> Bajo mundo abierto, que no aparezca en el grafo no significa que sea falso: puede faltar información.</p>`
+      :`<p style="margin:10px 0 0"><span class="verdict f" style="margin-left:0">Falso por ausencia</span> Bajo mundo cerrado se concluiría: «${Q.neg}». Con datos incompletos, esto puede ser un error.</p>`;
+    const h=Q.hint?Q.hint():"";if(h) out+=`<p class="note">${h}</p>`;
+  }
+  if(Q.note) out+=`<p class="note">${Q.note}</p>`;
+  return `<h2>Publica la base como grafo de conocimiento</h2>
+  <p class="lede">Cada hecho binario se convierte en un triple ⟨sujeto, relación, objeto⟩ y cada hecho unario en un triple de tipo (Sección 7.6.2). Una segunda fuente, el plano del arquitecto, describe la misma casa con sus propios nombres. A la derecha está el grafo resultante, con los nodos del plano en la franja superior.</p>
+  <h3>Qué contiene el grafo</h3>
+  <label class="switch"><input type="checkbox" data-kg="mat" ${st.kg.mat?"checked":""}><span>Materializar lo que deduce la base: forward chaining hasta el punto fijo, guardado como triples (7.7.2)</span></label>
+  <label class="switch"><input type="checkbox" data-kg="same" ${st.kg.same?"checked":""}><span>Afirmar <span class="f">Cocina owl:sameAs ${COCINA}</span>: el plano y la base hablan de la misma celda (7.6.3)</span></label>
+  <p class="note" style="margin-top:4px">Mostrar en el dibujo:</p>
+  <div class="row">${[["ady","adyacente"],["alc","alcanzable"],["tipo","tipo (clases)"]].map(([k,l])=>`<label class="switch" style="margin:2px 10px 2px 0"><input type="checkbox" data-layer="${k}" ${st.kg.layers[k]?"checked":""}><span>${l}</span></label>`).join("")}</div>
+  <details class="trace"><summary>${T.length} triples: ${nExp} de la base, ${nB} del plano${nInf?`, ${nInf} inferidos`:""}</summary><ul class="triples">${T.map(t=>`<li class="${t.kind==="inf"?"inf":(t.kind==="srcb"?"srcb":"")}">${fmtTriple(t.s)}</li>`).join("")}</ul></details>
+  <h3>Consulta por patrón (7.7.1)</h3>
+  <div class="queries">${KQ.map(q=>`<button class="btn" data-kq="${q.id}" aria-pressed="${q.id===st.kg.q}">${q.label}</button>`).join("")}</div>
+  <h3>Ante una ausencia de datos (7.7.3)</h3>
+  <div class="row"><button class="btn" data-owa="1" aria-pressed="${st.kg.owa}">Mundo abierto</button><button class="btn" data-owa="0" aria-pressed="${!st.kg.owa}">Mundo cerrado</button></div>
+  <div class="card" aria-live="polite">${out}</div>`;
+}
+function kgCells(){
+  if(st.stage!==6) return new Set();
+  const Q=KQ.find(q=>q.id===st.kg.q),res=runQuery(Q.pat,triples()),s=new Set();
+  res.forEach(r=>Object.values(r.b).forEach(v=>{if(ALLCELLS.includes(v))s.add(v)}));
+  return s;
+}
+
+/* ===================== Mapa ===================== */
+function hoverCells(){
+  const s=new Set(),h=st.hover;
+  if(st.stage===2){
+    if(h==="Muro") world.walls.forEach(c=>s.add(c));
+    else if(h==="Libre") ALLCELLS.forEach(c=>{if(!world.walls.has(c))s.add(c)});
+    else if(h==="EstaEn"||h==="Robot") s.add(world.robot);
+    else if(h==="EnCelda"||h==="Objeto") KOBJ.forEach(([o])=>s.add(world.obj[o]));
+  }else if(st.stage===4&&h!==null){
+    const f=formulas()[h];if(f) f.cells.forEach(c=>s.add(c));
+  }
+  return s;
+}
+function drawMap(){
+  if(st.stage===6){drawGraph();return}
+  $("#map").setAttribute("viewBox","0 0 440 300");
+  const S=66,OX=30,OY=26,k=st.stage;
+  const cx=n=>OX+cxy(n)[0]*S+S/2,cy=n=>OY+cxy(n)[1]*S+S/2;
+  const reach=new Map();
+  if(k===5&&st.fc&&st.round>=0) st.fc.rounds.slice(0,st.round+1).forEach((Rr,i)=>Rr.forEach(f=>{if(f.t.n==="Alcanzable")reach.set(f.t.args[1].n,i+1)}));
+  const path=k===5&&st.bc?st.bc.path:[],bw=k===5&&st.bc?st.bc.walls:new Set();
+  const hov=hoverCells(),res=kgCells();
+  const clickable=k===0||k===4||k===5;
+  let s="";
+  for(let x=0;x<KW;x++) s+=`<text class="kaxis" x="${OX+x*S+S/2}" y="13">${COLS[x]}</text>`;
+  for(let y=0;y<KH;y++) s+=`<text class="kaxis" x="14" y="${OY+y*S+S/2}">${y+1}</text>`;
+  ALLCELLS.forEach(c=>{
+    const [x,y]=cxy(c),X=OX+x*S,Y=OY+y*S,w=world.walls.has(c);
+    const cls=["kcell",w?"wall":"",reach.has(c)?"reach":"",(path.includes(c)||res.has(c))?"path":"",(hov.has(c)||bw.has(c))?"hov":""].join(" ");
+    s+=`<g ${clickable?`class="kclick" data-c="${c}" tabindex="0" role="button" aria-label="Celda ${c}"`:""}><rect class="${cls}" x="${X+2}" y="${Y+2}" width="${S-4}" height="${S-4}" rx="5"/>`;
+    if(k>=1) s+=`<text class="klab" x="${X+8}" y="${Y+16}">${c}</text>`;
+    if(reach.has(c)) s+=`<text class="kround" x="${X+S-8}" y="${Y+S-10}">r${reach.get(c)}</text>`;
+    if(k===6&&st.kg.same&&c===COCINA) s+=`<text class="kalias" x="${X+S-7}" y="${Y+16}">Cocina</text>`;
+    s+=`</g>`;
+  });
+  if(k===2&&st.hover==="Adyacente") st.facts.filter(f=>f.g==="Adyacente").forEach(f=>{
+    const [a,b]=f.t.args.map(t=>t.n);s+=`<line class="kadj" x1="${cx(a)}" y1="${cy(a)}" x2="${cx(b)}" y2="${cy(b)}"/>`;
+  });
+  if(k===4){const a=st.assign,[x,y]=cxy(a);s+=`<rect class="kasg" x="${OX+x*S+6}" y="${OY+y*S+6}" width="${S-12}" height="${S-12}" rx="4" pointer-events="none"/>`}
+  if(path.length>1) s+=`<polyline class="kpath" points="${path.map(c=>cx(c)+","+cy(c)).join(" ")}"/>`;
+  s+=`<g class="krob" pointer-events="none"><circle cx="${cx(world.robot)}" cy="${cy(world.robot)}" r="17"/><text x="${cx(world.robot)}" y="${cy(world.robot)}">rob</text></g>`;
+  KOBJ.forEach(([o,e],i)=>{
+    const c=world.obj[o],withRobot=c===world.robot,shared=KOBJ.some(([o2],j)=>j!==i&&world.obj[o2]===c);
+    s+=`<text class="kobj" pointer-events="none" x="${cx(c)+(shared?(i?15:-15):0)}" y="${cy(c)+(withRobot?22:0)}">${e}</text>`;
+  });
+  $("#map").innerHTML=s;
+}
+
+function drawGraph(){
+  const S=66,OX=30,OY=26;
+  $("#map").setAttribute("viewBox","0 -78 440 440");
+  const T=triples(),Q=KQ.find(q=>q.id===st.kg.q),res=runQuery(Q.pat,T);
+  const used=new Set(),hit=new Set();
+  res.forEach(r=>{r.used.forEach(t=>used.add(t.s.join("|")));Object.values(r.b).forEach(v=>hit.add(v))});
+  const P={};
+  ALLCELLS.forEach(c=>{const [x,y]=cxy(c);P[c]=[OX+x*S+S/2,OY+y*S+S/2]});
+  P.rob=[P[world.robot][0]-12,P[world.robot][1]-40];
+  KOBJ.forEach(([o],i)=>{const [x,y]=P[world.obj[o]];P[o]=[x+(i?-21:21),y+22]});
+  P["«sí»"]=[165,-40];P.Cocina=[300,-40];P.ZonaDeCarga=[396,-40];
+  const CLS=["Robot","Objeto","Libre","Muro","TocaMuro"];CLS.forEach((c,i)=>P[c]=[56+i*82,338]);
+  const L=st.kg.layers;
+  const isCell=n=>ALLCELLS.includes(n);
+  const size=n=>isCell(n)?[28,28]:[n.length*6.2+16,20];
+  const show=t=>{const [a,p,b]=t.s;if(!(a in P)||!(b in P))return false;if(used.has(t.s.join("|")))return true;
+    if(p==="tipo"&&CLS.includes(b))return L.tipo;if(p==="adyacente")return L.ady;if(p==="alcanzable")return L.alc;return true};
+  const E=T.filter(show),pairs=new Set(E.map(t=>t.s[0]+"|"+t.s[2]));
+  const clip=(x1,y1,x2,y2,[w,h])=>{const dx=x2-x1,dy=y2-y1;const k=Math.min(dx?(w/2+3)/Math.abs(dx):1e9,dy?(h/2+3)/Math.abs(dy):1e9);return [x1+dx*k,y1+dy*k]};
+  let s=`<defs>${[["gm","var(--muted)"],["gmi","var(--infer)"],["gmh","var(--blue)"]].map(([id,c])=>`<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:${c}"/></marker>`).join("")}</defs>`;
+  s+=`<text class="gzone" x="8" y="-64">Plano del arquitecto (fuente B)</text><text class="gzone" x="8" y="${OY+4*S+14}">Clases</text>`;
+  const LABELED=new Set(["estaEn","enCelda","tieneEnchufe","owl:sameAs","puedeRecoger"]);
+  const ord=[...E].sort((a,b)=>used.has(a.s.join("|"))-used.has(b.s.join("|")));
+  ord.forEach(t=>{
+    const [a,p,b]=t.s,hl=used.has(t.s.join("|")),same=p==="owl:sameAs";
+    let [x1,y1]=P[a],[x2,y2]=P[b];
+    if(pairs.has(b+"|"+a)){const dx=x2-x1,dy=y2-y1,l=Math.hypot(dx,dy)||1,ox=-dy/l*3.5,oy=dx/l*3.5;x1+=ox;y1+=oy;x2+=ox;y2+=oy}
+    const [ax,ay]=clip(x1,y1,x2,y2,size(a)),[bx,by]=clip(x2,y2,x1,y1,size(b));
+    const cls=["ge",t.kind==="inf"?"inf":"",same?"same":"",hl?"hl":""].join(" ");
+    s+=`<g class="${cls}"><line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" ${same?"":`marker-end="url(#${hl?"gmh":t.kind==="inf"?"gmi":"gm"})"`}/>`;
+    if((LABELED.has(p)||(p==="tipo"&&b==="ZonaDeCarga"))&&(t.kind!=="inf"||hl)&&Math.hypot(bx-ax,by-ay)>58){const mx=(ax+bx)/2,my=(ay+by)/2,w=p.length*5.2+8;s+=`<g class="el"><rect x="${(mx-w/2).toFixed(1)}" y="${(my-7).toFixed(1)}" width="${w.toFixed(1)}" height="14" rx="3"/><text x="${mx.toFixed(1)}" y="${my.toFixed(1)}">${esc(p)}</text></g>`}
+    s+=`</g>`;
+  });
+  const drawn=new Set();E.forEach(t=>{drawn.add(t.s[0]);drawn.add(t.s[2])});
+  ALLCELLS.forEach(c=>{const [x,y]=P[c];s+=`<g class="gn${world.walls.has(c)?" wall":""}${hit.has(c)?" hit":""}"><circle cx="${x}" cy="${y}" r="14"/><text x="${x}" y="${y}">${c}</text></g>`});
+  ["rob",...KOBJ.map(([o])=>o),"Cocina","«sí»","ZonaDeCarga",...CLS].forEach(n=>{
+    if(CLS.includes(n)&&!drawn.has(n)) return;
+    const [x,y]=P[n],[w,h]=size(n),cls=CLS.includes(n)||n==="ZonaDeCarga"?" cls":"",src=["Cocina","«sí»","ZonaDeCarga"].includes(n)?" srcb":"";
+    s+=`<g class="gn${cls}${src}${hit.has(n)?" hit":""}"><rect x="${(x-w/2).toFixed(1)}" y="${y-h/2}" width="${w.toFixed(1)}" height="${h}" rx="${cls?10:4}"/><text x="${x}" y="${y}">${esc(n)}</text></g>`;
+  });
+  $("#map").innerHTML=s;
+}
+
+/* ===================== Render y eventos ===================== */
+function render(){
+  const k=st.stage;
+  $("#steps").innerHTML=STEPS.map(([id,n],i)=>`<li><a href="#${id}" class="${i<k?"done":""}" ${i===k?'aria-current="step"':""}><span class="num">${i+1}</span>${n}</a></li>`).join("");
+  $("#panel").innerHTML=[p0,p1,p2,p3,p4,p5,p6][k]()+`<div class="card defensa"><b>Pregunta.</b> ${DEFENSA[k]}</div>`;
+  const prev=$("#prev"),next=$("#next");
+  prev.style.visibility=k===0?"hidden":"visible";next.style.visibility=k===STEPS.length-1?"hidden":"visible";
+  if(k>0) prev.href="#"+STEPS[k-1][0];
+  if(k<STEPS.length-1){next.href="#"+STEPS[k+1][0];next.textContent="Paso siguiente: "+STEPS[k+1][1].toLowerCase()}
+  $("#mapnote").textContent=MAPNOTE[k];
+  drawMap();
+}
+function route(){
+  const i=STEPS.findIndex(s=>"#"+s[0]===location.hash);
+  const n=i<0?0:i;
+  if(n!==st.stage){st.stage=n;st.hover=null}
+  render();
+}
+addEventListener("hashchange",()=>{route();if(window.innerWidth<=880)$(".sheet").scrollIntoView({block:"start"})});
+
+function clickCell(c){
+  if(st.stage===0){
+    const t=st.tool;
+    if(t==="muro"){
+      if(c===world.robot||Object.values(world.obj).includes(c)) return;
+      world.walls.has(c)?world.walls.delete(c):world.walls.add(c);
+    }else{world.walls.delete(c);if(t==="robot")world.robot=c;else world.obj[t]=c}
+    changed();
+  }else if(st.stage===4) st.assign=c;
+  else if(st.stage===5) ask(`Alcanzable(rob,${c})`);
+  render();
+}
+$("#map").addEventListener("click",e=>{const g=e.target.closest("[data-c]");if(g)clickCell(g.dataset.c)});
+$("#map").addEventListener("keydown",e=>{
+  const g=e.target.closest("[data-c]");
+  if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();const c=g.dataset.c;clickCell(c);const n=$(`#map [data-c="${c}"]`);if(n)n.focus()}
+});
+$("#panel").addEventListener("click",e=>{
+  const t=e.target.closest("[data-tool],[data-preset],[data-fc],[data-q],[data-u],[data-kq],[data-owa]");
+  if(!t||t.disabled) return;
+  const d=t.dataset;let sel;
+  if(d.tool){st.tool=d.tool;sel=`[data-tool="${d.tool}"]`}
+  else if(d.preset){load(d.preset);sel=`[data-preset="${d.preset}"]`}
+  else if(d.fc){
+    if(d.fc==="reset") st.round=-1;
+    else{forward();st.round=d.fc==="all"?st.fc.rounds.length-1:Math.min(st.round+1,st.fc.rounds.length-1)}
+    sel=`[data-fc="${d.fc}"]`;
+  }
+  else if(d.q){ask(d.q);sel=`[data-q="${d.q}"]`}
+  else if(d.u!==undefined){e.preventDefault();st.uni=st.uni===+d.u?null:+d.u;sel=`[data-u="${d.u}"]`}
+  else if(d.kq){st.kg.q=d.kq;sel=`[data-kq="${d.kq}"]`}
+  else if(d.owa){st.kg.owa=d.owa==="1";sel=`[data-owa="${d.owa}"]`}
+  render();
+  const n=sel&&$("#panel "+sel);if(n&&!n.disabled)n.focus({preventScroll:true});
+});
+$("#panel").addEventListener("change",e=>{const ly=e.target.closest("[data-layer]");if(ly){st.kg.layers[ly.dataset.layer]=ly.checked;render();const n=$(`#panel [data-layer="${ly.dataset.layer}"]`);if(n)n.focus({preventScroll:true});return}const t=e.target.closest("[data-kg]");if(t){st.kg[t.dataset.kg]=t.checked;render();const n=$(`#panel [data-kg="${t.dataset.kg}"]`);if(n)n.focus({preventScroll:true})}});
+function setHover(v){if(v!==st.hover){st.hover=v;drawMap()}}
+$("#panel").addEventListener("mouseover",e=>{
+  if(st.stage===2){const g=e.target.closest(".fgroup");setHover(g?g.dataset.g:null)}
+  else if(st.stage===4){const g=e.target.closest(".fcard");setHover(g?+g.dataset.f:null)}
+});
+$("#panel").addEventListener("mouseleave",()=>setHover(null));
+$("#panel").addEventListener("focusin",e=>{
+  const g=e.target.closest(".fgroup,.fcard");if(!g) return;
+  setHover(g.dataset.g!==undefined?g.dataset.g:+g.dataset.f);
+});
+
+load("casa");
+route();
+})();
+</script>
+</body>
+</html>

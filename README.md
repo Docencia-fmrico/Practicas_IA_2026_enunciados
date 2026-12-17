@@ -43,8 +43,15 @@ practicas_IA/
 ├── practica1_busqueda/        (mismos 2 ficheros: practica1_enunciado.py, practica1_busqueda.pdf)
 ├── practica2_logica/          (+ sat_solver.py y test_sat_solver.py: solver SAT propio, dado)
 ├── practica3_bayes/           (mismo esquema)
-└── practica4_hmm/             (mismo esquema)
+├── practica4_hmm/             (mismo esquema)
+└── material_apoyo/            Programas de apoyo a la teoría
+    ├── problema_granjero.py               búsqueda en grafo del problema del granjero (Tema 3)
+    ├── visualizacion_problema_granjero.html   visualización interactiva del mismo problema
+    └── robot_fol.html                     lógica de primer orden y grafos de conocimiento (Tema 7)
 ```
+
+Los ficheros HTML de `material_apoyo/` se abren directamente en un navegador;
+`problema_granjero.py` se ejecuta con `python3 material_apoyo/problema_granjero.py`.
 
 ## Cómo trabajar cada práctica
 
@@ -139,3 +146,15 @@ instalar ninguna dependencia adicional en tu código. Esto incluye
 deliberadamente el solver SAT de la Práctica 2 (implementación propia,
 sin `pycosat` ni similares). Las dependencias de desarrollo (`pytest`,
 `coverage`, `flake8`) las gestiona pixi por ti.
+
+## Licencia
+
+Material docente en abierto de la Universidad Rey Juan Carlos
+©2026 Francisco Martín Rico y Esther Aguado González
+Algunos derechos reservados
+
+- **Código fuente** (ficheros `.py` y `.html`): licencia
+  [MIT](https://opensource.org/license/mit); texto completo en [`LICENSE`](LICENSE).
+- **Enunciados en PDF y documentación**: este documento se distribuye bajo la licencia
+  “Atribución-CompartirIgual 4.0 Internacional” de Creative Commons, disponible en
+  https://creativecommons.org/licenses/by-sa/4.0/deed.es

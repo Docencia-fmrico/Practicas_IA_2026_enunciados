@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Problema del granjero · GRAPH-SEARCH</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  --bg: #eef3f6;
+  --panel: #ffffff;
+  --ink: #14232e;
+  --muted: #5d6f7b;
+  --line: #c9d5dd;
+  --river: #2f6fa3;
+  --explored: #a9cbe8;
+  --frontier: #f0e3b0;
+  --generated: #e4e9ec;
+  --current: #f2a900;
+  --solution: #7ed08f;
+  --bad: #c0463a;
+  --font: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1a22; --panel: #172631; --ink: #e6eef3; --muted: #93a6b3; --line: #2b4050;
+    --river: #6fb0e3; --explored: #2d5a80; --frontier: #6b5a1c; --generated: #253742;
+    --current: #f2a900; --solution: #2f8a4a; --bad: #ea7a6e;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1a22; --panel: #172631; --ink: #e6eef3; --muted: #93a6b3; --line: #2b4050;
+  --river: #6fb0e3; --explored: #2d5a80; --frontier: #6b5a1c; --generated: #253742;
+  --current: #f2a900; --solution: #2f8a4a; --bad: #ea7a6e;
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.45; }
+main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+h1 { font-size: clamp(1.6rem, 4vw, 2.3rem); margin: 0 0 4px; font-weight: 800; letter-spacing: -0.02em; }
+.sub { color: var(--muted); margin: 0 0 18px; max-width: 62ch; }
+.tabs { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
+.tabs button { font: inherit; font-weight: 600; padding: 8px 18px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--current); outline-offset: 2px; }
+.panel { background: var(--panel); border: 1.5px solid var(--line); border-radius: 12px; padding: 14px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.btn { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1.5px solid var(--ink); background: var(--panel); color: var(--ink); cursor: pointer; }
+.btn.primary { background: var(--river); border-color: var(--river); color: #fff; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.controls label { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: .9rem; }
+.controls .push { margin-left: auto; }
+.status { font-weight: 600; margin: 6px 0 12px; min-height: 6.2em; }
+.layout { display: grid; grid-template-columns: 1fr 290px; gap: 14px; }
+@media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+.graph { overflow-x: auto; }
+svg text { font-family: var(--font); }
+.ghost-rect { fill: color-mix(in srgb, var(--bad) 16%, var(--panel)); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--ink); vertical-align: -2px; margin-right: 5px; }
+.side h3 { margin: 0 0 6px; font-size: 1rem; }
+.side ol { margin: 0 0 14px; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.chip { display: block; font-size: .82rem; padding: 4px 8px; border-radius: 6px; border: 1.5px solid var(--ink); white-space: pre-wrap; line-height: 1.25; }
+.chip.bad { border-style: dashed; border-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, var(--panel)); }
+.empty { color: var(--muted); font-size: .85rem; }
+.explain { color: var(--muted); font-size: .9rem; margin-top: 14px; max-width: 75ch; }
+.banks { display: grid; grid-template-columns: 1fr 90px 1fr; gap: 10px; align-items: stretch; margin-bottom: 14px; }
+.bank { border: 1.5px solid var(--ink); border-radius: 10px; padding: 12px; min-height: 150px; background: var(--generated); }
+.bank h3 { margin: 0 0 8px; font-size: .95rem; color: var(--muted); }
+.river { background: var(--river); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 600; writing-mode: vertical-rl; letter-spacing: .12em; }
+.things { display: flex; flex-wrap: wrap; gap: 8px; }
+.thing { font-size: 1.9rem; background: var(--panel); border: 1.5px solid var(--ink); border-radius: 10px; padding: 4px 10px; }
+.thing small { display: block; font-size: .7rem; text-align: center; color: var(--muted); }
+.moves { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.msg { font-weight: 600; min-height: 1.5em; }
+.msg.bad { color: var(--bad); }
+.msg.good { color: var(--solution); }
+.hist { color: var(--muted); font-size: .88rem; margin-top: 8px; }
+@media (prefers-reduced-motion: no-preference) { .node rect { transition: fill .25s; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>El granjero, la cabra, el lobo y la col</h1>
+  <p class="sub">Recorre GRAPH-SEARCH nodo a nodo, con los estados inválidos que se van rechazando. En la otra pestaña puedes probar a resolver el problema tú mismo.</p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-search" aria-selected="true">Búsqueda</button>
+    <button role="tab" id="tab-play" aria-selected="false">Jugar a mano</button>
+  </div>
+
+  <section id="view-search">
+    <div class="panel">
+      <div class="controls">
+        <button class="btn" id="btn-reset">Reiniciar</button>
+        <button class="btn" id="btn-prev">Anterior</button>
+        <button class="btn primary" id="btn-next">Siguiente paso</button>
+        <button class="btn" id="btn-play">Reproducir</button>
+        <button class="btn" id="btn-end">Ir al final</button>
+        <label class="push">Velocidad
+          <input type="range" id="speed" min="1" max="10" value="5">
+        </label>
+        <label>
+          <input type="checkbox" id="showInvalid" checked> Mostrar inválidos
+        </label>
+      </div>
+      <div class="status" id="status" aria-live="polite"></div>
+      <div class="layout">
+        <div class="graph"><svg id="svg" role="img" aria-label="Grafo de búsqueda"></svg></div>
+        <aside class="side">
+          <h3>Frontier (cola)</h3>
+          <ol id="frontier"></ol>
+          <h3>Explorados (en orden)</h3>
+          <ol id="explored"></ol>
+          <h3>Rechazados (inválidos)</h3>
+          <ol id="rejected"></ol>
+        </aside>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--current)"></i>Nodo seleccionado</span>
+        <span><i style="background:var(--explored)"></i>Explorado</span>
+        <span><i style="background:var(--frontier)"></i>En frontier</span>
+        <span><i style="background:var(--solution)"></i>Camino solución</span>
+        <span><i style="background:color-mix(in srgb, var(--bad) 16%, var(--panel)); border-style:dashed; border-color:var(--bad)"></i>Inválido (descartado)</span>
+        <span><i style="background:transparent; border-style:dotted"></i>Ya en frontier: el nuevo camino no mejora</span>
+      </div>
+    </div>
+    <p class="explain">En cada paso se saca el primer nodo de la frontier (SELECT), se comprueba si es el objetivo, se marca como explorado y se intentan sus cuatro movimientos posibles. Si el resultado deja a la cabra con el lobo, o con la col, sin el granjero, el estado es inválido y se descarta: aparece como nodo rojo discontinuo que nunca entra en la frontier (ese estado no pertenece a la búsqueda). Si un sucesor válido ya está en la frontier, se compara su coste con el del nodo guardado: solo se reemplaza si el nuevo camino es más barato (línea punteada gris cuando no mejora). Cada nodo muestra qué hay en la orilla izquierda (IZQ) y en la derecha (DCHA).</p>
+  </section>
+
+  <section id="view-play" hidden>
+    <div class="panel">
+      <div class="banks">
+        <div class="bank"><h3>Orilla izquierda</h3><div class="things" id="left"></div></div>
+        <div class="river">RÍO</div>
+        <div class="bank"><h3>Orilla derecha</h3><div class="things" id="right"></div></div>
+      </div>
+      <div class="moves" id="moves"></div>
+      <div class="msg" id="msg">Lleva a los cuatro a la orilla derecha.</div>
+      <div class="controls" style="margin-top:10px">
+        <button class="btn" id="undo">Deshacer</button>
+        <button class="btn" id="restart">Empezar de nuevo</button>
+      </div>
+      <div class="hist" id="hist"></div>
+    </div>
+    <p class="explain">Los botones se desactivan cuando el movimiento no es posible o dejaría a la cabra con el lobo, o a la cabra con la col, sin el granjero.</p>
+  </section>
+</main>
+
+<script>
+// ============ PROBLEMA ============
+const NAMES = ["Granjero", "Cabra", "Lobo", "Col"];
+const EMOJI = ["🧑‍🌾", "🐐", "🐺", "🥬"];
+const INITIAL = [0,0,0,0], GOAL = [1,1,1,1];
+const key = s => s.join("");
+const parse = k => k.split("").map(Number);
+
+function isValid([f,g,w,c]) {
+  if (g === w && f !== g) return false;
+  if (g === c && f !== g) return false;
+  return true;
+}
+function invalidReason([f,g,w,c]) {
+  if (g === w && f !== g) return "el lobo se come la cabra";
+  return "la cabra se come la col";
+}
+// Todos los movimientos intentados, con su validez
+function attempts(s) {
+  const [f,g,w,c] = s, out = [];
+  let n = [1-f,g,w,c]; out.push(["Cruza solo", n, isValid(n)]);
+  if (g === f) { n = [1-f,1-g,w,c]; out.push(["Lleva cabra", n, isValid(n)]); }
+  if (w === f) { n = [1-f,g,1-w,c]; out.push(["Lleva lobo", n, isValid(n)]); }
+  if (c === f) { n = [1-f,g,w,1-c]; out.push(["Lleva col", n, isValid(n)]); }
+  return out;
+}
+function successors(s) {
+  return attempts(s).filter(a => a[2]).map(a => [a[0], a[1]]);
+}
+function label(s) {
+  const l = [], r = [];
+  s.forEach((p,i) => (p === 0 ? l : r).push(NAMES[i]));
+  return [ "IZQ: " + (l.join(", ") || "—"), "DCHA: " + (r.join(", ") || "—") ];
+}
+
+// ============ GRAPH-SEARCH (con snapshots) ============
+function runSearch() {
+  const root = { state: key(INITIAL), parent: null, action: null, cost: 0 };
+  let frontier = [root];
+  const explored = new Set();
+  const generated = new Map([[root.state, root]]);
+  const order = [];
+  const steps = [], ghosts = [], dups = [];
+  const snap = (extra) => steps.push({
+    frontier: frontier.map(n => n.state),
+    costs: Object.fromEntries(frontier.map(n => [n.state, n.cost])),
+    explored: [...order],
+    generated: new Set(generated.keys()),
+    ...extra
+  });
+  snap({ current: null, msg: "Estado inicial en la frontier. Pulsa «Siguiente paso»." });
+  let goalNode = null;
+
+  while (frontier.length) {
+    const node = frontier.shift();            // SELECT
+    order.push(node.state);
+    if (node.state === key(GOAL)) {           // TEST
+      goalNode = node;
+      snap({ current: node.state, msg: `Se selecciona ${node.state}: ¡es el objetivo! Coste = ${node.cost}.`, done: true });
+      break;
+    }
+    explored.add(node.state);
+    const added = [], skipped = [], rejected = [];
+    for (const [action, st, ok] of attempts(parse(node.state))) {
+      const k = key(st);
+      if (!ok) {
+        ghosts.push({ id: node.state + "|" + action, parent: node.state, action, state: k, reason: invalidReason(st), step: steps.length, cost: node.cost + 1 });
+        rejected.push(`${k} (${invalidReason(st)})`);
+        continue;
+      }
+      const child = { state: k, parent: node, action, cost: node.cost + 1 };
+      const inFrontier = frontier.some(n => n.state === k);
+      if (!explored.has(k) && !inFrontier) {
+        frontier.push(child);
+        if (!generated.has(k)) generated.set(k, child);
+        added.push(k);
+      } else if (inFrontier) {
+        const i = frontier.findIndex(n => n.state === k);
+        const old = frontier[i];
+        const better = child.cost < old.cost;
+        if (better) { frontier[i] = child; generated.set(k, child); }
+        dups.push({ parent: node.state, state: k, action, step: steps.length, better });
+        skipped.push(`${k} ya está en la frontier (coste ${old.cost} frente a ${child.cost}: ${better ? "el nuevo es mejor, se reemplaza" : "no mejora, se mantiene"})`);
+      } else skipped.push(`${k} ya explorado`);
+    }
+    let msg = `Se selecciona ${node.state} (${node.cost === 0 ? "raíz" : "profundidad " + node.cost}). `;
+    msg += added.length ? `Entran en la frontier: ${added.join(", ")}.` : "No genera estados nuevos.";
+    if (skipped.length) msg += ` Repetidos: ${skipped.join("; ")}.`;
+    if (rejected.length) msg += ` Rechazados por inválidos: ${rejected.join("; ")}.`;
+    snap({ current: node.state, msg });
+  }
+  return { steps, generated, goalNode, ghosts, dups };
+}
+
+const { steps, generated, goalNode, ghosts, dups } = runSearch();
+const solution = new Set(), solutionEdges = new Set();
+for (let n = goalNode; n; n = n.parent) {
+  solution.add(n.state);
+  if (n.parent) solutionEdges.add(n.parent.state + ">" + n.state);
+}
+
+// ============ LAYOUT ============
+const W = 158, H = 50, GX = 190, GY = 118, PAD = 30;
+const levels = {};
+generated.forEach(n => (levels[n.cost] ||= []).push({ id: n.state, parent: n.parent ? n.parent.state : null, ghost: false }));
+ghosts.forEach(g => (levels[g.cost] ||= []).push({ id: g.id, parent: g.parent, ghost: true }));
+const lvKeys = Object.keys(levels).map(Number).sort((a, b) => a - b);
+const maxLv = Math.max(...lvKeys);
+const maxN = Math.max(...lvKeys.map(l => levels[l].length));
+const pos = {};
+lvKeys.forEach(lv => {
+  const arr = levels[lv];
+  arr.sort((a, b) => ((a.parent ? pos[a.parent].x : 0) - (b.parent ? pos[b.parent].x : 0)) || (a.ghost - b.ghost));
+  arr.forEach((it, i) => {
+    pos[it.id] = { x: PAD + W/2 + (maxN - arr.length)/2 * GX + i * GX, y: PAD + H/2 + lv * GY };
+  });
+});
+const VW = PAD*2 + W + (maxN - 1) * GX, VH = PAD*2 + H + maxLv * GY + 14;
+
+// ============ RENDER BÚSQUEDA ============
+const svg = document.getElementById("svg");
+const NS = "http://www.w3.org/2000/svg";
+svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+svg.style.width = "100%"; svg.style.minWidth = Math.min(VW, 720) + "px"; svg.style.height = "auto";
+svg.innerHTML = `<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+  <marker id="arrS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f8a4a"/></marker>
+  <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--bad)"/></marker>
+</defs><g id="edges"></g><g id="nodes"></g>`;
+const gEdges = svg.querySelector("#edges"), gNodes = svg.querySelector("#nodes");
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent && parent.appendChild(e);
+  return e;
+}
+
+let idx = 0, timer = null;
+const showInvalid = () => document.getElementById("showInvalid").checked;
+
+function chipList(id, items, bg, bad) {
+  const ol = document.getElementById(id);
+  ol.innerHTML = "";
+  if (!items.length) { ol.innerHTML = '<li class="empty">vacío</li>'; return; }
+  items.forEach(text => {
+    const li = document.createElement("li");
+    const c = document.createElement("span");
+    c.className = "chip" + (bad ? " bad" : "");
+    if (bg) c.style.background = bg;
+    c.textContent = text;
+    li.appendChild(c); ol.appendChild(li);
+  });
+}
+const stateChip = (k, i) => { const [a, b] = label(parse(k)); return `${i}: ${k}\n${a}\n${b}`; };
+
+function drawEdge(aId, bId, action, { color, width, marker, dash }) {
+  const a = pos[aId], b = pos[bId];
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const t = Math.min((W/2 + 4) / Math.abs(dx || 1e-6), (H/2 + 4) / Math.abs(dy || 1e-6));
+  const t0 = Math.min((W/2) / Math.abs(dx || 1e-6), (H/2) / Math.abs(dy || 1e-6));
+  const x1 = a.x + dx * t0, y1 = a.y + dy * t0, x2 = b.x - dx * t, y2 = b.y - dy * t;
+  const attrs = { x1, y1, x2, y2, stroke: color, "stroke-width": width, "marker-end": `url(#${marker})` };
+  if (dash) attrs["stroke-dasharray"] = dash;
+  el("line", attrs, gEdges);
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  const txt = el("text", { x: mx, y: my + 4, "text-anchor": "middle", "font-size": 11, fill: color === "var(--muted)" ? "var(--ink)" : color, stroke: "var(--panel)", "stroke-width": 4, "paint-order": "stroke" }, gEdges);
+  txt.textContent = action;
+}
+
+function drawBox(id, lines, { cls, fill, stroke, sw, dash, textFill, code }) {
+  const p = pos[id];
+  const g = el("g", { class: "node" }, gNodes);
+  const attrs = { x: p.x - W/2, y: p.y - H/2, width: W, height: H, rx: 10, stroke, "stroke-width": sw };
+  if (fill) attrs.fill = fill;
+  if (cls) attrs.class = cls;
+  if (dash) attrs["stroke-dasharray"] = dash;
+  el("rect", attrs, g);
+  [[lines[0], -6], [lines[1], 10]].forEach(([t, dy]) => {
+    const tx = el("text", { x: p.x, y: p.y + dy, "text-anchor": "middle", "font-size": 11.5, "font-weight": 600, fill: textFill }, g);
+    tx.textContent = t;
+  });
+  const c = el("text", { x: p.x - W/2 + 5, y: p.y - H/2 - 5, "font-size": 10, fill: "var(--muted)" }, g);
+  c.textContent = code;
+  return g;
+}
+
+function render() {
+  const st = steps[idx];
+  const finished = st.done;
+  const visibleGhosts = showInvalid() ? ghosts.filter(g => g.step <= idx) : [];
+  gEdges.innerHTML = ""; gNodes.innerHTML = "";
+
+  generated.forEach(n => {
+    if (!st.generated.has(n.state) || !n.parent) return;
+    const isSol = finished && solutionEdges.has(n.parent.state + ">" + n.state);
+    drawEdge(n.parent.state, n.state, n.action, isSol
+      ? { color: "#2f8a4a", width: 3, marker: "arrS" }
+      : { color: "var(--muted)", width: 1.5, marker: "arr" });
+  });
+  visibleGhosts.forEach(g => drawEdge(g.parent, g.id, g.action, { color: "var(--bad)", width: 1.5, marker: "arrB", dash: "5 4" }));
+  dups.filter(d => d.step <= idx && !d.better).forEach(d =>
+    drawEdge(d.parent, d.state, d.action + " (no mejora)", { color: "var(--muted)", width: 1.2, marker: "arr", dash: "2 4" }));
+
+  generated.forEach(n => {
+    if (!st.generated.has(n.state)) return;
+    const s = n.state;
+    let fill = "var(--generated)";
+    if (st.explored.includes(s)) fill = "var(--explored)";
+    if (st.frontier.includes(s)) fill = "var(--frontier)";
+    if (s === st.current) fill = "var(--current)";
+    if (finished && solution.has(s)) fill = "var(--solution)";
+    drawBox(s, label(parse(s)), {
+      fill, stroke: "var(--ink)", sw: s === st.current ? 3 : 1.5,
+      textFill: s === st.current ? "#14232e" : "var(--ink)", code: s
+    });
+  });
+
+  visibleGhosts.forEach(g => {
+    const p = pos[g.id];
+    drawBox(g.id, label(parse(g.state)), {
+      cls: "ghost-rect", stroke: "var(--bad)", sw: 1.5, dash: "5 3", textFill: "var(--ink)", code: g.state + " ✗"
+    });
+    const r = el("text", { x: p.x, y: p.y + H/2 + 14, "text-anchor": "middle", "font-size": 10.5, fill: "var(--bad)" }, gNodes);
+    r.textContent = g.reason;
+  });
+
+  document.getElementById("status").textContent = st.msg;
+  chipList("frontier", st.frontier.map((k, i) => stateChip(k, i) + `\ncoste g = ${st.costs[k]}`), "var(--frontier)");
+  chipList("explored", st.explored.map(stateChip), "var(--explored)");
+  chipList("rejected", visibleGhosts.map(g => `${g.state} · ${g.action}\n${g.reason}`), null, true);
+  document.getElementById("btn-prev").disabled = idx === 0;
+  document.getElementById("btn-next").disabled = idx === steps.length - 1;
+  document.getElementById("btn-end").disabled = idx === steps.length - 1;
+  document.getElementById("btn-reset").disabled = idx === 0;
+  if (idx === steps.length - 1) stop();
+}
+
+function stop() {
+  clearTimeout(timer); timer = null;
+  document.getElementById("btn-play").textContent = "Reproducir";
+}
+function play() {
+  if (timer) return stop();
+  if (idx === steps.length - 1) idx = 0;
+  document.getElementById("btn-play").textContent = "Pausar";
+  const delay = () => 1300 - document.getElementById("speed").value * 120;
+  const tick = () => {
+    if (idx < steps.length - 1) { idx++; render(); }
+    if (timer) { clearTimeout(timer); if (idx < steps.length - 1) timer = setTimeout(tick, delay()); else stop(); }
+  };
+  render();
+  timer = setTimeout(tick, delay());
+}
+document.getElementById("btn-next").onclick = () => { stop(); if (idx < steps.length - 1) idx++; render(); };
+document.getElementById("btn-prev").onclick = () => { stop(); if (idx > 0) idx--; render(); };
+document.getElementById("btn-reset").onclick = () => { stop(); idx = 0; render(); };
+document.getElementById("btn-end").onclick = () => { stop(); idx = steps.length - 1; render(); };
+document.getElementById("btn-play").onclick = play;
+document.getElementById("showInvalid").onchange = render;
+render();
+
+// ============ MODO MANUAL ============
+let cur = [...INITIAL], hist = [];
+const ACTIONS = [["Cruza solo", "Cruzar solo"], ["Lleva cabra", "Llevar la cabra"], ["Lleva lobo", "Llevar el lobo"], ["Lleva col", "Llevar la col"]];
+
+function renderPlay(msg, cls) {
+  const L = document.getElementById("left"), R = document.getElementById("right");
+  L.innerHTML = R.innerHTML = "";
+  cur.forEach((p, i) => {
+    const d = document.createElement("div");
+    d.className = "thing";
+    d.innerHTML = `${EMOJI[i]}<small>${NAMES[i]}</small>`;
+    (p === 0 ? L : R).appendChild(d);
+  });
+  const succ = successors(cur);
+  const box = document.getElementById("moves");
+  box.innerHTML = "";
+  ACTIONS.forEach(([a, text]) => {
+    const found = succ.find(s => s[0] === a);
+    const b = document.createElement("button");
+    b.className = "btn primary";
+    b.textContent = text;
+    b.disabled = !found;
+    b.onclick = () => { hist.push(cur); cur = found[1]; afterMove(text); };
+    box.appendChild(b);
+  });
+  const m = document.getElementById("msg");
+  m.textContent = msg || "Lleva a los cuatro a la orilla derecha.";
+  m.className = "msg " + (cls || "");
+  if (key(cur) === key(GOAL)) { box.querySelectorAll("button").forEach(b => b.disabled = true); }
+  document.getElementById("undo").disabled = hist.length === 0;
+  document.getElementById("hist").textContent = hist.length ? `Cruces realizados: ${hist.length}. Mínimo posible: ${goalNode.cost}.` : "";
+}
+function afterMove(text) {
+  if (key(cur) === key(GOAL)) {
+    const n = hist.length;
+    renderPlay(n === goalNode.cost ? `¡Resuelto en ${n} cruces, el mínimo!` : `¡Resuelto en ${n} cruces! El mínimo es ${goalNode.cost}.`, "good");
+  } else renderPlay(text + ".");
+}
+document.getElementById("undo").onclick = () => { if (hist.length) { cur = hist.pop(); renderPlay("Movimiento deshecho."); } };
+document.getElementById("restart").onclick = () => { cur = [...INITIAL]; hist = []; renderPlay(); };
+renderPlay();
+
+// ============ PESTAÑAS ============
+function show(which) {
+  const s = which === "search";
+  document.getElementById("view-search").hidden = !s;
+  document.getElementById("view-play").hidden = s;
+  document.getElementById("tab-search").setAttribute("aria-selected", s);
+  document.getElementById("tab-play").setAttribute("aria-selected", !s);
+  if (!s) stop();
+}
+document.getElementById("tab-search").onclick = () => show("search");
+document.getElementById("tab-play").onclick = () => show("play");
+</script>
+</body>
+</html>
